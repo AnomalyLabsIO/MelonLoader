@@ -7,15 +7,12 @@
 ---
 
 <p align="center">
-	<a href="https://github.com/LavaGang/MelonLoader/releases/latest"><img src="https://img.shields.io/github/v/release/LavaGang/MelonLoader?label=latest&style=for-the-badge"></a>
-	<a href="https://github.com/LavaGang/MelonLoader/releases"><img src="https://img.shields.io/github/downloads/LavaGang/MelonLoader/total.svg?style=for-the-badge"></a>
+	<a href="https://github.com/LavaGang/MelonLoader/releases/latest"><img src="https://img.shields.io/github/v/release/LavaGang/MelonLoader?label=upstream%20release&style=for-the-badge"></a>
+	<a href="https://github.com/LavaGang/MelonLoader/releases"><img src="https://img.shields.io/github/downloads/LavaGang/MelonLoader/total.svg?label=upstream%20downloads&style=for-the-badge"></a>
 	<a href="https://github.com/LavaGang/MelonLoader/graphs/contributors"><img src="https://img.shields.io/github/contributors/LavaGang/MelonLoader?style=for-the-badge"></a>
 	<a href="https://discord.gg/2Wn3N2P"><img src="https://img.shields.io/discord/663449315876012052?label=discord&style=for-the-badge&color=blueviolet"></a>
 </p>
 
-<p align="center">
-	<a href="https://github.com/LavaGang/MelonLoader.Installer/releases/latest/download/MelonLoader.Installer.exe"><img src="https://img.shields.io/github/downloads/LavaGang/MelonLoader.Installer/latest/MelonLoader.Installer.exe?style=for-the-badge&label=Windows%20Installer"></a>
-</p>
 <p align="center">
 	<a href="https://github.com/LavaGang/MelonLoader.Installer/releases/latest/download/MelonLoader.Installer.Linux"><img src="https://img.shields.io/github/downloads/LavaGang/MelonLoader.Installer/latest/MelonLoader.Installer.Linux?style=for-the-badge&label=Linux%20Installer"></a>
 </p>
@@ -36,11 +33,11 @@ Use it to help Develop and Debug MelonLoader, Plugins, and Mods.
 <br></br>
 - [The Official Wiki](https://melonwiki.xyz)
 <br></br>
-- [Proxies](#proxies)
+- [Windows Bootstrap](#windows-bootstrap)
 - [Launch Options](#launch-options)
 - [Debugging](https://melonwiki.xyz/#/modders/debugging)
 <br></br>
-- [Linux Support (__WINE / STEAM PROTON / NATIVE__)](https://melonwiki.xyz/#/README?id=linux-instructions)
+- [Native Linux support](https://melonwiki.xyz/#/README?id=linux-instructions)
 - [Android & Oculus Quest Support (__WIP__)](https://melonwiki.xyz/#/android/general)
 <br></br>
 
@@ -54,7 +51,7 @@ Use it to help Develop and Debug MelonLoader, Plugins, and Mods.
 | [TestPlugin](https://github.com/LavaGang/TestPlugin) |
 | [TestMod](https://github.com/LavaGang/TestMod) |
 
-| Nightly Builds: |
+| Upstream nightly builds |
 | - |
 | [master](https://nightly.link/LavaGang/MelonLoader/workflows/build/master) |
 | [alpha-development](https://nightly.link/LavaGang/MelonLoader/workflows/build/alpha-development) |
@@ -72,7 +69,7 @@ Use it to help Develop and Debug MelonLoader, Plugins, and Mods.
 
 ## HOW TO USE THE INSTALLER:
 
-1. Follow the Instructions in one of the Guides linked below.
+On Linux and macOS, follow the installer guides below. For this fork's Windows package, including under Wine or Proton, use the [manual installation instructions](#how-to-manually-use-melonloader).
 
 | Installer Guides: |
 | - |
@@ -85,32 +82,13 @@ Use it to help Develop and Debug MelonLoader, Plugins, and Mods.
 
 ## HOW TO MANUALLY USE MELONLOADER:
 
-### UPDATE / RE-INSTALL:
+### Windows installation
 
-1. Follow the Steps to [UN-INSTALL](#un-install)
-2. Follow the Steps to [INSTALL](#install)
+1. Close the game and check the [runtime requirements](#requirements).
+2. Use a game executable that implements the [Windows Bootstrap entry point](#windows-bootstrap). If replacing the game's original EXE, keep a backup of that version.
+3. Extract the `MelonLoader` folder from this fork's Windows package beside the EXE. Choose the package matching the EXE's architecture. The DLL should be at `MelonLoader\MelonLoader.Bootstrap.dll` relative to the EXE.
 
-
-### INSTALL:
-
-1. Make sure the Game is Closed and Not Running before attempting to Install.
-2. Make sure you have all the [Requirements](#requirements) Installed before attempting to Install.
-3. Download MelonLoader Archive from [Releases](https://github.com/LavaGang/MelonLoader/releases/)
-4. Extract the MelonLoader folder from the MelonLoader Archive to the Game's Installation Folder.
-5. Extract version.dll & dobby.dll from the MelonLoader Archive to the Game's Installation Folder.
-
-
-### UN-INSTALL:
-
-1. Make sure the Game is Closed and Not Running before attempting to UN-INSTALL.
-2. Remove the version.dll file from the Game's Installation Folder.
-3. Remove the MelonLoader folder from the Game's Installation Folder.
-
-These additional steps below are OPTIONAL if you want to do a FULL UN-INSTALL.
-
-4. Remove the Plugins folder from the Game's Installation Folder.
-5. Remove the Mods folder from the Game's Installation Folder.
-6. Remove the UserData folder from the Game's Installation Folder.
+To update, close the game and replace the package files with those from the new version. To uninstall, close the game, restore the original EXE if you replaced it, and remove the files listed in the installed package. Preserve your `Mods`, `Plugins`, `UserLibs`, `UserData`, and any logs you want to keep.
 
 ---
 
@@ -204,7 +182,7 @@ enable_cpp2il_native_method_detector = false
 | --melonloader.maxlogs | Max Log Files [ Default: 10 ] [ NoCap: 0 ] |
 | --melonloader.loadmodeplugins | Load Mode for Plugins [ Default: 0 ] |
 | --melonloader.loadmodemods | Load Mode for Mods [ Default: 0 ] |
-| --melonloader.basedir | Changes the Proxy's Load Directory for the Bootstrap |
+| --melonloader.basedir | Uses an existing directory as the root for the loader payload, configuration and mods. The Windows EXE still loads the Bootstrap DLL relative to the EXE. |
 | --melonloader.disablestartscreen | Disable the Start Screen |
 
 
@@ -230,30 +208,15 @@ enable_cpp2il_native_method_detector = false
 
 ---
 
-## PROXIES:
+## Windows Bootstrap
 
-MelonLoader uses a proxy DLL to trick the game into loading itself on startup. This only applies for Windows.
+Before calling Unity's player entry point, the game EXE loads `MelonLoader\MelonLoader.Bootstrap.dll` and calls the following export.
 
-- The Proxy DLL is able to be Renamed to the Compatible File Names below.
-- By Default the Proxy is named as "version.dll".
-- For most Games the Default File Name should work perfectly fine.
-- Some Games may have you use a different Proxy File Name depending on the Architecture, Operating System, version of the Engine used by the Game, etc.
+```cpp
+int32_t __cdecl MelonLoader_Initialize(HMODULE bootstrap, HMODULE unityPlayer);
+```
 
-| File Names: |
-| - |
-| version.dll |
-| winhttp.dll |
-| winmm.dll |
-| dinput.dll |
-| dinput8.dll |
-| dsound.dll |
-| d3d8.dll |
-| d3d9.dll |
-| d3d10.dll |
-| d3d11.dll |
-| d3d12.dll |
-| ddraw.dll |
-| msacm32.dll |
+Pass the loaded Bootstrap DLL's handle and the handle of the game's loaded `UnityPlayer.dll`. A return value of `0` means the runtime hook is installed, `1` means mod loading is disabled, and `-1` indicates initialization failed. Continue into Unity on `0` or `1`, and keep the Bootstrap DLL loaded for the life of the process.
 
 ---
 

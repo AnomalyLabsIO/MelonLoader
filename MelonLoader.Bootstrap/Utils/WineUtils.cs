@@ -11,7 +11,7 @@ internal static class WineUtils
     static WineUtils()
     {
 #if WINDOWS
-        if (NativeLibrary.TryLoad("ntdll.dll", out var ntdll) && NativeFunc.TryGetExport(ntdll, "wine_get_version", out _))
+        if (NativeLibrary.TryLoad("ntdll.dll", out var ntdll) && ModuleSymbolRedirect.GetSymbol(ntdll, "wine_get_version") != 0)
             IsWine = true;
 #endif
 #if LINUX

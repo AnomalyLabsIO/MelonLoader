@@ -10,23 +10,33 @@ using Tomlet;
 
 namespace MelonLoader.Bootstrap;
 
+internal enum BootstrapResult
+{
+    Failed = -1,
+    Ready = 0,
+    Disabled = 1
+}
+
 public static class Core
 {
     internal static InternalLogger Logger { get; private set; } = new(ColorARGB.BlueViolet, "MelonLoader.Bootstrap");
     internal static InternalLogger PlayerLogger { get; private set; } = new(ColorARGB.Turquoise, "UNITY");
 
     [RequiresDynamicCode("Calls InitConfig")]
-    public static void Init()
+    public static void Init() => Initialize();
+
+    [RequiresDynamicCode("Calls InitConfig")]
+    internal static BootstrapResult Initialize()
     {
         LoaderConfig.Initialize();
 
         if (LoaderConfig.Current.Loader.Disable)
-            return;
+            return BootstrapResult.Disabled;
 
         MelonLogger.Init();
         if (!LoaderConfig.Current.Loader.CapturePlayerLogs)
             ConsoleHandler.NullHandles();
 
-        ModuleSymbolRedirect.Attach();
+        return ModuleSymbolRedirect.Attach() ? BootstrapResult.Ready : BootstrapResult.Failed;
     }
 }

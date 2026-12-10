@@ -20,9 +20,6 @@ internal unsafe delegate void LogMelonInfoFn(ColorARGB* nameColor, string name, 
 internal delegate nint PtrRetFn();
 
 [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-internal delegate nint CastManagedAssemblyPtrFn(nint ptr);
-
-[UnmanagedFunctionPointer(CallingConvention.Winapi)]
 internal delegate void ActionFn();
 
 [UnmanagedFunctionPointer(CallingConvention.Winapi)]

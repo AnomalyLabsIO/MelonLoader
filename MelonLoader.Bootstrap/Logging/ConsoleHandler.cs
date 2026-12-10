@@ -8,11 +8,11 @@ namespace MelonLoader.Bootstrap;
 internal static class ConsoleHandler
 {
 #if WINDOWS
-    internal static nint OutputHandle;
-    internal static nint ErrorHandle;
+    private static nint OutputHandle;
+    private static nint ErrorHandle;
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate int CloseHandleFn(uint hObject);
+    private delegate int CloseHandleFn(nint hObject);
     private static readonly CloseHandleFn HookCloseHandleDelegate = HookCloseHandle;
 #endif
 
@@ -73,6 +73,9 @@ internal static class ConsoleHandler
             ("fclose", Marshal.GetFunctionPointerForDelegate(HookFCloseDelegate))
         ]);
 #elif WINDOWS
+        if (!IsValidHandle(OutputHandle) && !IsValidHandle(ErrorHandle))
+            return;
+
         PltHook.InstallHooks(
         [
             ("CloseHandle", Marshal.GetFunctionPointerForDelegate(HookCloseHandleDelegate)),
@@ -110,9 +113,14 @@ internal static class ConsoleHandler
 #endif
 
 #if WINDOWS
-    private static int HookCloseHandle(uint hObject)
+    private static bool IsValidHandle(nint handle) => handle != 0 && handle != -1;
+
+    internal static bool IsConsoleOutputHandle(nint handle)
+        => IsValidHandle(handle) && (handle == OutputHandle || handle == ErrorHandle);
+
+    private static int HookCloseHandle(nint hObject)
     {
-        if (hObject == OutputHandle || hObject == ErrorHandle)
+        if (IsConsoleOutputHandle(hObject))
         {
             MelonDebug.Log($"Prevented the CloseHandle of {(hObject == OutputHandle ? "stdout" : "stderr")}");
             return 1;

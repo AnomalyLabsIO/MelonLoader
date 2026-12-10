@@ -6,19 +6,12 @@ namespace MelonLoader.Bootstrap;
 
 internal static partial class WindowsNative
 {
-    internal const uint StdInputHandle = 4294967286;
     internal const uint StdOutputHandle = 4294967285;
     internal const uint StdErrorHandle = 4294967284;
 
-    [LibraryImport("kernel32.dll", EntryPoint = "GetProcAddress", StringMarshalling = StringMarshalling.Utf8)]
+    [LibraryImport("kernel32.dll", EntryPoint = "OutputDebugStringW", StringMarshalling = StringMarshalling.Utf16)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
-    internal static partial nint GetProcAddress(nint hModule, string lpProcName);
-    
-    // Wide variant: LoadLibraryA reads its argument in the ANSI code page, so a UTF-8 path
-    // with any non-ASCII character (an accented user or library folder) never resolves.
-    [LibraryImport("kernel32.dll", EntryPoint = "LoadLibraryW", StringMarshalling = StringMarshalling.Utf16)]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
-    internal static partial nint LoadLibrary(string lpLibFileName);
+    internal static partial void OutputDebugString(string message);
 
     [LibraryImport("kernel32.dll")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
@@ -30,7 +23,7 @@ internal static partial class WindowsNative
 
     [LibraryImport("kernel32", EntryPoint = "CloseHandle")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
-    internal static partial int CloseHandle(uint hObject);
+    internal static partial int CloseHandle(nint hObject);
 
     [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
@@ -41,10 +34,6 @@ internal static partial class WindowsNative
         int dwCreationDisposition,
         int dwFlagsAndAttributes,
         nint hTemplateFile);
-
-    [LibraryImport("kernel32.dll", EntryPoint = "SetFilePointer")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
-    internal static partial int SetFilePointer(nint hFile, int lDistanceToMove, nint lpDistanceToMoveTo, int dwMoveMethod);
 
     [LibraryImport("kernel32", EntryPoint = "WriteFile")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]

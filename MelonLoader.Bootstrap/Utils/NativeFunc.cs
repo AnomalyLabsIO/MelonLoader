@@ -5,14 +5,6 @@ namespace MelonLoader.Bootstrap.Utils;
 
 internal static class NativeFunc
 {
-    public static bool TryGetExport(nint hModule, string name, out nint export)
-    {
-        export = ModuleSymbolRedirect.GetSymbol(hModule, name);
-        if (export == IntPtr.Zero)
-            return false;
-        return true;
-    }
-
     public static T? GetExport<T>(nint hModule, string name) where T : Delegate
     {
         nint exportPtr = ModuleSymbolRedirect.GetSymbol(hModule, name);

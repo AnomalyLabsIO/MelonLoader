@@ -3,7 +3,6 @@ using MelonLoader.Bootstrap.Logging;
 using MelonLoader.Bootstrap.RuntimeHandlers.Mono;
 using MelonLoader.Bootstrap.Utils;
 using System.Diagnostics.CodeAnalysis;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using MelonLoader.Logging;
@@ -12,17 +11,15 @@ namespace MelonLoader.Bootstrap;
 
 internal static class Exports
 {
-    private static readonly string CurrentAssemblyName = Assembly.GetExecutingAssembly().GetName().Name!;
-    
     public static nint LibraryHandle { get; private set; }
     public static string DataDir { get; private set; } = null!;
     
     public static string ProcessPath { get; private set; } = null!;
-    public static string ProcessFileName { get; private set; } = null!;
     public static string ProcessFileNameWithoutExt { get; private set; } = null!;
     public static string ProcessDirectory { get; private set; } = null!;
     
 #if LINUX || OSX
+    private static readonly string CurrentAssemblyName = typeof(Exports).Assembly.GetName().Name!;
     private static bool _hookPlayerMainEntered;
     
     private const string LdPreloadEnvName =
@@ -59,7 +56,6 @@ internal static class Exports
         LibraryHandle = moduleHandle;
         
         ProcessPath = Environment.ProcessPath!;
-        ProcessFileName = Path.GetFileName(ProcessPath);
         ProcessFileNameWithoutExt = Path.GetFileNameWithoutExtension(ProcessPath);
         ProcessDirectory = Path.GetDirectoryName(ProcessPath)!;
 
@@ -106,18 +102,62 @@ internal static class Exports
 #endif
 
 #if WINDOWS
-    // https://github.com/Xpl0itR/NativeDllMain
-    [UnmanagedCallersOnly(EntryPoint = "DllProcessAttach")]
-    [RequiresDynamicCode("Calls InitConfig")]
-    public static bool WindowsEntryPoint(nint hModule)
+    private static readonly object WindowsInitLock = new();
+    private static BootstrapResult? _windowsInitResult;
+
+    [UnmanagedCallersOnly(EntryPoint = "MelonLoader_Initialize", CallConvs = [typeof(CallConvCdecl)])]
+    public static int WindowsInitialize(nint bootstrap, nint unityPlayer)
     {
-        if (!Initialize(hModule))
-            return true;
+        lock (WindowsInitLock)
+        {
+            if (bootstrap == 0 || unityPlayer == 0)
+                return WindowsInitFailure("Both the Bootstrap and UnityPlayer module handles are required.");
 
-        Proxy.ProxyResolver.Init(hModule);
-        Core.Init();
+            if (_windowsInitResult is { } previous)
+            {
+                if (bootstrap != LibraryHandle || unityPlayer != PltHook.PlayerModuleHandle)
+                    return WindowsInitFailure("Bootstrap was already initialized with different module handles.");
+                return (int)previous;
+            }
 
-        return true;
+            // A failed or reentrant call must not install a second set of hooks.
+            _windowsInitResult = BootstrapResult.Failed;
+            try
+            {
+                PltHook.PlayerModuleHandle = unityPlayer;
+                if (!Initialize(bootstrap))
+                    return WindowsInitFailure($"Cannot find the Unity data directory for '{ProcessPath}'.");
+
+                var result = Core.Initialize();
+                if (result == BootstrapResult.Failed)
+                    return WindowsInitFailure("Failed to install the UnityPlayer GetProcAddress hook.");
+
+                _windowsInitResult = result;
+                return (int)result;
+            }
+            catch (Exception ex)
+            {
+                return WindowsInitFailure(ex.ToString());
+            }
+        }
+    }
+
+    private static int WindowsInitFailure(string message)
+    {
+        try
+        {
+            if (MelonLogger.HasOutput)
+            {
+                Core.Logger.Error(message);
+                return (int)BootstrapResult.Failed;
+            }
+        }
+        catch (Exception)
+        {
+            // Logging itself can fail during startup. Fall back to the debugger.
+        }
+        WindowsNative.OutputDebugString($"MelonLoader.Bootstrap: {message}\n");
+        return (int)BootstrapResult.Failed;
     }
 #elif OSX
     [UnmanagedCallersOnly(EntryPoint = "Init", CallConvs = [typeof(CallConvCdecl)])]

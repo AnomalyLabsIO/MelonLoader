@@ -19,11 +19,9 @@ namespace MelonLoader.Bootstrap
         private delegate nint DetourFn(nint handle, nint symbol);
         private static readonly DetourFn DetourDelegate = SymbolDetour;
 
-        internal static void Attach()
+        internal static bool Attach()
         {
             MelonDebug.Log("Attaching Symbol Redirect...");
-
-            IntPtr detourPtr = Marshal.GetFunctionPointerForDelegate(DetourDelegate);
 
 #if OSX
             // plthook cannot patch UnityPlayer.dylib's GOT on modern macOS
@@ -32,24 +30,33 @@ namespace MelonLoader.Bootstrap
             // (osxentry.cpp), the same DYLD interpose mechanism used to trigger
             // Init via setrlimit.
             RegisterDlsymHook(Marshal.GetFunctionPointerForDelegate(DlsymDetourDelegate));
-#elif LINUX
-            PltHook.InstallHooks
-            ([
-                ("dlsym", detourPtr)
-            ]);
-#endif
+#else
 #if WINDOWS
-            PltHook.InstallHooks
-            ([
-                ("GetProcAddress", detourPtr)
-            ]);
+            const string symbol = "GetProcAddress";
+#else
+            const string symbol = "dlsym";
+#endif
+            if (!PltHook.InstallHooks([(symbol, Marshal.GetFunctionPointerForDelegate(DetourDelegate))]))
+                return false;
 #endif
 
             MelonDebug.Log("Symbol Redirect Attached!");
+            return true;
         }
 
         internal static nint GetSymbol(nint handle, string symbolName)
-            => GetSymbol(handle, Marshal.StringToHGlobalAnsi(symbolName));
+        {
+            var name = Marshal.StringToHGlobalAnsi(symbolName);
+            try
+            {
+                return GetSymbol(handle, name);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(name);
+            }
+        }
+
         private static nint GetSymbol(nint handle, nint symbolName)
         {
             if ((handle == nint.Zero)

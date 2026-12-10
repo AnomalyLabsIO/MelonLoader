@@ -10,6 +10,7 @@ internal static class MelonLogger
     private static readonly ConsoleColor legacyTimeColor = ConsoleColor.Green;
 
     private static readonly List<StreamWriter> logFiles = [];
+    internal static bool HasOutput => logFiles.Count > 0 || ConsoleHandler.IsOpen;
 
     public static void Init()
     {
