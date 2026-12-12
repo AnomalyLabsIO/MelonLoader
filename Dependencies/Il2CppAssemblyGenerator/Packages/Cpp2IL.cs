@@ -137,9 +137,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
 #endif
 
         internal override bool Execute()
-            => Execute([
-                MelonDebug.IsEnabled() ? "--verbose" : string.Empty,
-
+            => ExecuteWithInput([
                 "--game-path",
 #if OSX
                 "\"" + MelonUtils.GetPathAncestor(Core.GameAssemblyPath, 3) + "\"",
@@ -148,8 +146,13 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
 #endif
 
                 "--exe-name",
-                "\"" + Process.GetCurrentProcess().ProcessName + "\"",
+                "\"" + Process.GetCurrentProcess().ProcessName + "\""
+            ]);
 
+        internal bool ExecuteWithInput(string[] input)
+            => Execute([
+                MelonDebug.IsEnabled() ? "--verbose" : string.Empty,
+                .. input,
                 "--output-as",
                 "dummydll",
 

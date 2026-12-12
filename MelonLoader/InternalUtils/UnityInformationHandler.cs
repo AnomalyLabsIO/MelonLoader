@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -62,6 +63,16 @@ namespace MelonLoader.InternalUtils
             if (EngineVersion == UnityVersion.MinVersion)
                 EngineVersion = ReadVersionFallback(gameDataPath);
 
+            // Older SCP:SL builds can have a readable but stale bundleVersion.
+            if (GameDeveloper == "Northwood" && GameName == "SCPSL" &&
+                Environment.GetEnvironmentVariable("SCPSL_GAME_VERSION") is string version)
+            {
+                var parts = version.Split('.');
+                if (parts.Length == 3 && parts.All(p => p.Length <= 3 &&
+                    byte.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out _)))
+                    GameVersion = version;
+            }
+
             if (string.IsNullOrEmpty(GameDeveloper))
                 GameDeveloper = DefaultInfo;
             if (string.IsNullOrEmpty(GameName))
@@ -101,19 +112,31 @@ namespace MelonLoader.InternalUtils
                 if (instance == null)
                     return;
 
-                assetsManager.LoadIncludedClassPackage();
-                if (!instance.file.Metadata.TypeTreeEnabled)
-                    assetsManager.LoadClassDatabaseFromPackage(instance.file.Metadata.UnityVersion);
+                var metadata = instance.file.Metadata;
+                var flags = AssetReadFlags.None;
+                if (metadata.UnityVersion == "6000.4.11f1" && metadata.TargetPlatform == 19 &&
+                    string.Equals(MelonEnvironment.GameExecutableName, "SCPSL", StringComparison.OrdinalIgnoreCase))
+                {
+                    // The Win64 PlayerSettings payload can differ even from its embedded type tree.
+                    using var schema = typeof(UnityInformationHandler).Assembly.GetManifestResourceStream(
+                        "MelonLoader.Resources.PlayerSettings.6000.4.11f1.tpk");
+                    assetsManager.LoadClassPackage(schema);
+                    flags = AssetReadFlags.ForceFromCldb;
+                }
+                else
+                    assetsManager.LoadIncludedClassPackage();
+                if (!metadata.TypeTreeEnabled || flags == AssetReadFlags.ForceFromCldb)
+                    assetsManager.LoadClassDatabaseFromPackage(metadata.UnityVersion);
 
                 if (EngineVersion == UnityVersion.MinVersion)
-                    EngineVersion = TryParse(instance.file.Metadata.UnityVersion);
+                    EngineVersion = TryParse(metadata.UnityVersion);
 
                 List<AssetFileInfo> assetFiles = instance.file.GetAssetsOfType(AssetClassID.PlayerSettings);
                 if (assetFiles.Count > 0)
                 {
                     AssetFileInfo playerSettings = assetFiles.First();
 
-                    AssetTypeValueField playerSettings_baseField = assetsManager.GetBaseField(instance, playerSettings);
+                    AssetTypeValueField playerSettings_baseField = assetsManager.GetBaseField(instance, playerSettings, flags);
                     if (playerSettings_baseField != null)
                     {
                         AssetTypeValueField bundleVersion = playerSettings_baseField.Get("bundleVersion");

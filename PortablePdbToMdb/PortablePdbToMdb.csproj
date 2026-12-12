@@ -10,6 +10,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+      <Compile Include="../MelonLoader/Fixes/MonoMod/GetFunctionPointerFix.cs" Link="GetFunctionPointerFix.cs" />
       <PackageReference Include="Microsoft.Build.Utilities.Core" Version="18.6.3" />
       <PackageReference Include="Mono.Cecil" Version="$(MonoCecilVersion)" />
     </ItemGroup>

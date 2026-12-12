@@ -21,9 +21,9 @@ internal static partial class WindowsNative
     [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
     internal static partial int SetStdHandle(uint nStdHandle, nint handle);
 
-    [LibraryImport("kernel32", EntryPoint = "CloseHandle")]
-    [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]
-    internal static partial int CloseHandle(nint hObject);
+    [LibraryImport("*", EntryPoint = "MLGetConsoleCloseGuard")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint GetConsoleCloseGuard(nint output, nint error);
 
     [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvStdcall)])]

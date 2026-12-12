@@ -64,9 +64,34 @@
     </ItemGroup>
     <ItemGroup>
         <EmbeddedResource Include="Resources\classdata.tpk" />
+        <EmbeddedResource Include="Resources\PlayerSettings.6000.4.11f1.tpk"
+                          LogicalName="MelonLoader.Resources.PlayerSettings.6000.4.11f1.tpk" />
     </ItemGroup>
     <ItemGroup>
         <Compile Include="$(SolutionDir)/MelonLoader.Bootstrap/Logging/ColorARGB.cs" Link="Utils\ColorARGB.cs" />
         <Compile Include="$(SolutionDir)/MelonLoader.Bootstrap/SharedDelegates.cs" Link="BootstrapUtils/SharedDelegates.cs" />
     </ItemGroup>
+    <!-- MonoMod resolves pointers while starting Harmony. Compile this fix into the build task. -->
+    <ItemGroup>
+        <Compile Remove="Fixes/MonoMod/GetFunctionPointerFix.cs" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetFramework)' == '$(DotNetTarget)' And '$(RuntimeIdentifier)' == 'win-x64'">
+        <ProjectReference Include="$(SolutionDir)/PortablePdbToMdb/PortablePdbToMdb.csproj"
+                          ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"
+                          GlobalPropertiesToRemove="TargetFramework" />
+    </ItemGroup>
+    <UsingTask TaskName="MelonLoader.Build.GuardRuntimeDetourReads"
+               AssemblyFile="$(SolutionDir)/PortablePdbToMdb/bin/PortablePdbToMdb.dll" />
+    <Target Name="GuardWin64RuntimeDetour" AfterTargets="ResolveReferences"
+            Condition="'$(TargetFramework)' == '$(DotNetTarget)' And '$(RuntimeIdentifier)' == 'win-x64' And '$(DesignTimeBuild)' != 'true'">
+        <ItemGroup>
+            <_StockDetour Include="@(ReferenceCopyLocalPaths)" Condition="'%(DestinationSubPath)' == 'MonoMod.RuntimeDetour.dll'" />
+        </ItemGroup>
+        <GuardRuntimeDetourReads Source="@(_StockDetour)" Destination="$(IntermediateOutputPath)win-x64/MonoMod.RuntimeDetour.dll" />
+        <ItemGroup>
+            <ReferenceCopyLocalPaths Remove="@(_StockDetour)" />
+            <ReferenceCopyLocalPaths Include="$(IntermediateOutputPath)win-x64/MonoMod.RuntimeDetour.dll" />
+            <FileWrites Include="$(IntermediateOutputPath)win-x64/MonoMod.RuntimeDetour.dll" />
+        </ItemGroup>
+    </Target>
 </Project>

@@ -10,7 +10,7 @@
 * Implemented additional signatures to Il2CppInterop's Class::GetFieldDefaultValue Hook
 * Implemented support for Nightly Cpp2IL builds when running under Arm64
 * Improved RemoteAPI outage handling to report one warning instead of an error per host and retain cached Il2Cpp generation settings
-* Windows now requires a game EXE that loads `MelonLoader\MelonLoader.Bootstrap.dll` and calls `MelonLoader_Initialize` with the Bootstrap and UnityPlayer module handles before starting Unity.
+* Windows now requires a game EXE that loads `MelonLoader\net6\MelonLoader.Bootstrap.dll` and calls `MelonLoader_Initialize` with the Bootstrap and UnityPlayer module handles before starting Unity.
 * Fixed an issue with stale Cpp2IL output being reused for assembly generation
 * Fixed an issue with Logging sometimes deleting the newest log instead of the oldest in rotation
 * Fixed an issue with Melon Callback Registry not failing gracefully

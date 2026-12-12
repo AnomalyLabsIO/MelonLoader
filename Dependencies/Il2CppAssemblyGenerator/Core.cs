@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using System;
 using System.Net.Http;
 using MelonLoader.Il2CppAssemblyGenerator.Packages;
 using MelonLoader.Il2CppAssemblyGenerator.Packages.Models;
@@ -43,12 +44,38 @@ namespace MelonLoader.Il2CppAssemblyGenerator
 
         private static int Run()
         {
+            try
+            {
+                return Generate();
+            }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                Logger.Error($"Assembly generation failed: {ex.Message}");
+                return 1;
+            }
+        }
+
+        private static int Generate()
+        {
             Config.Initialize();
+
+            var metadata = ScpslMetadata.Read(MelonEnvironment.GameExecutableName, MelonEnvironment.Il2CppDataDirectory,
+                InternalUtils.UnityInformationHandler.EngineVersion.ToString());
+            if (metadata != null
+                ? !metadata.IsCurrent(Config.Values.ParserMetadataIdentity, Config.Values.OldFiles, MelonEnvironment.Il2CppAssembliesDirectory)
+                : !string.IsNullOrEmpty(Config.Values.ParserMetadataIdentity))
+                AssemblyGenerationNeeded = true;
 
             if (!LoaderConfig.Current.UnityEngine.ForceOfflineGeneration)
                 RemoteAPI.Contact();
 
             Cpp2IL cpp2IL_netcore = new Cpp2IL();
+            if (metadata != null && cpp2IL_netcore.VersionSem < Cpp2IL.NetCoreMinVersion)
+            {
+                Logger.Error($"SCP:SL parser metadata requires Cpp2IL {Cpp2IL.NetCoreMinVersion} or newer.");
+                return 1;
+            }
+
             if (MelonUtils.IsWindows
                 && (cpp2IL_netcore.VersionSem < Cpp2IL.NetCoreMinVersion))
                 cpp2il = new Cpp2IL_NetFramework();
@@ -95,7 +122,8 @@ namespace MelonLoader.Il2CppAssemblyGenerator
             cpp2il.Cleanup();
             il2cppinterop.Cleanup();
 
-            if (!cpp2il.Execute())
+            bool dumped = metadata == null ? cpp2il.Execute() : metadata.RunCpp2IL(GameAssemblyPath, cpp2IL_netcore.ExecuteWithInput);
+            if (!dumped)
             {
                 if (!LoaderConfig.Current.UnityEngine.KeepCpp2ILOutput)
                     cpp2il.Cleanup();
@@ -120,6 +148,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator
             Logger.Msg("Assembly Generation Successful!");
             deobfuscationRegex.Save();
             Config.Values.GameAssemblyHash = CurrentGameAssemblyHash;
+            Config.Values.ParserMetadataIdentity = metadata?.Identity;
             Config.Save();
 
             return 0;

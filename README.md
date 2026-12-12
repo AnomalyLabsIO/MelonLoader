@@ -86,7 +86,7 @@ On Linux and macOS, follow the installer guides below. For this fork's Windows p
 
 1. Close the game and check the [runtime requirements](#requirements).
 2. Use a game executable that implements the [Windows Bootstrap entry point](#windows-bootstrap). If replacing the game's original EXE, keep a backup of that version.
-3. Extract the `MelonLoader` folder from this fork's Windows package beside the EXE. Choose the package matching the EXE's architecture. The DLL should be at `MelonLoader\MelonLoader.Bootstrap.dll` relative to the EXE.
+3. Extract the `MelonLoader` folder from this fork's Windows package beside the EXE. Choose the package matching the EXE's architecture. The DLL should be at `MelonLoader\net6\MelonLoader.Bootstrap.dll` relative to the EXE.
 
 To update, close the game and replace the package files with those from the new version. To uninstall, close the game, restore the original EXE if you replaced it, and remove the files listed in the installed package. Preserve your `Mods`, `Plugins`, `UserLibs`, `UserData`, and any logs you want to keep.
 
@@ -210,13 +210,19 @@ enable_cpp2il_native_method_detector = false
 
 ## Windows Bootstrap
 
-Before calling Unity's player entry point, the game EXE loads `MelonLoader\MelonLoader.Bootstrap.dll` and calls the following export.
+Before calling Unity's player entry point, the game EXE loads `MelonLoader\net6\MelonLoader.Bootstrap.dll` and calls the following export.
 
 ```cpp
 int32_t __cdecl MelonLoader_Initialize(HMODULE bootstrap, HMODULE unityPlayer);
 ```
 
 Pass the loaded Bootstrap DLL's handle and the handle of the game's loaded `UnityPlayer.dll`. A return value of `0` means the runtime hook is installed, `1` means mod loading is disabled, and `-1` indicates initialization failed. Continue into Unity on `0` or `1`, and keep the Bootstrap DLL loaded for the life of the process.
+
+### SCP:SL on Windows x64
+
+The custom player supplies `SCPSL_GAME_VERSION` and `SCPSL_METADATA_VERSION` in the process environment after validating its patch receipt. MelonLoader uses the first value for the Northwood/SCPSL game version before loading plugins. The second selects the metadata header for Cpp2IL's temporary parser input. Unity reads the original `global-metadata.dat` and `globalgamemanagers`.
+
+The `Northwood_SCPSL_Il2Cpp` compatibility layer marks the game as modded during pre-initialization. This build includes the version and shutdown repairs, so the separate `SCPSL.ML.Bootstrap` plugin is unnecessary.
 
 ---
 
