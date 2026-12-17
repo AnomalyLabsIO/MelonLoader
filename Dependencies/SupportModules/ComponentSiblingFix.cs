@@ -40,6 +40,8 @@ namespace MelonLoader.Support
         {
             if (_failure)
                 return false;
+            if (_method != null)
+                return true;
 
             try
             {

@@ -12,7 +12,7 @@ namespace MelonLoader.Fixes.AsmResolver
         private static MethodInfo _concat;
         private static MethodInfo _concatPrefix;
 
-        internal static void Install()
+        internal static void Install(bool throwOnFailure = false)
         {
             try
             {
@@ -31,7 +31,7 @@ namespace MelonLoader.Fixes.AsmResolver
                 Core.HarmonyInstance.Patch(_concat,
                     new HarmonyMethod(_concatPrefix));
             }
-            catch (Exception e)
+            catch (Exception e) when (!throwOnFailure)
             {
                 MelonLogger.Warning(e);
             }

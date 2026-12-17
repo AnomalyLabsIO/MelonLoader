@@ -94,8 +94,10 @@ namespace MelonLoader.InternalUtils
             AssetsFileInstance instance = null;
             try
             {
+                bool scpsl = string.Equals(MelonEnvironment.GameExecutableName, "SCPSL", StringComparison.OrdinalIgnoreCase);
                 string bundlePath = Path.Combine(gameDataPath, "globalgamemanagers");
-                if (!File.Exists(bundlePath))
+                bool hasManagers = File.Exists(bundlePath);
+                if (!hasManagers)
                     bundlePath = Path.Combine(gameDataPath, "mainData");
 
                 if (!File.Exists(bundlePath))
@@ -108,14 +110,14 @@ namespace MelonLoader.InternalUtils
                     instance = assetsManager.LoadAssetsFileFromBundle(bundleFile, "globalgamemanagers");
                 }
                 else
-                    instance = assetsManager.LoadAssetsFile(bundlePath, true);
+                    // SCP:SL's three PlayerSettings strings are inline in globalgamemanagers.
+                    instance = assetsManager.LoadAssetsFile(bundlePath, !scpsl || !hasManagers);
                 if (instance == null)
                     return;
 
                 var metadata = instance.file.Metadata;
                 var flags = AssetReadFlags.None;
-                if (metadata.UnityVersion == "6000.4.11f1" && metadata.TargetPlatform == 19 &&
-                    string.Equals(MelonEnvironment.GameExecutableName, "SCPSL", StringComparison.OrdinalIgnoreCase))
+                if (scpsl && metadata.UnityVersion == "6000.4.11f1" && metadata.TargetPlatform == 19)
                 {
                     // The Win64 PlayerSettings payload can differ even from its embedded type tree.
                     using var schema = typeof(UnityInformationHandler).Assembly.GetManifestResourceStream(

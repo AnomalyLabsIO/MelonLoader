@@ -1,5 +1,3 @@
-﻿using System.IO;
-
 namespace MelonLoader.Il2CppAssemblyGenerator.Packages.Models
 {
     internal class PackageBase
@@ -12,37 +10,35 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages.Models
 
         internal virtual bool ShouldSetup() => true;
 
+        internal virtual bool IsValid(string path) => FileHandler.ValidFile(path);
+
         internal virtual bool OnProcess()
-            => FileHandler.Process(FilePath, Destination, MelonUtils.IsWindows ? null : Name);
+        {
+            FileHandler.Install(URL, FilePath, Destination, LoaderConfig.Current.UnityEngine.ForceOfflineGeneration, IsValid);
+            return true;
+        }
 
         internal virtual bool Setup()
         {
             if (string.IsNullOrEmpty(Version) || string.IsNullOrEmpty(URL))
                 return true;
 
-            if (!ShouldSetup())
+            try
             {
-                Core.Logger.Msg($"{Name} is up to date.");
-                return true;
-            }
-
-            Core.AssemblyGenerationNeeded = true;
-
-            if (!LoaderConfig.Current.UnityEngine.ForceOfflineGeneration
-                && ((this is DeobfuscationMap) || !File.Exists(FilePath)))
-            {
-                Core.Logger.Msg($"Downloading {Name}...");
-                if (!FileHandler.Download(URL, FilePath))
+                if (!ShouldSetup() && IsValid(Destination))
                 {
-                    ThrowInternalFailure($"Failed to Download {Name}!");
-                    return false;
+                    Core.Logger.Msg($"{Name} is up to date.");
+                    return true;
                 }
-            }
 
-            Core.Logger.Msg($"Processing {Name}...");
-            if (!OnProcess())
+                Core.AssemblyGenerationNeeded = true;
+                Core.Logger.Msg($"Preparing {Name} {Version}...");
+                if (!OnProcess())
+                    return false;
+            }
+            catch (System.Exception ex)
             {
-                ThrowInternalFailure($"Failed to Process {Name}!");
+                Core.Logger.Error($"Failed to prepare {Name} {Version} at '{FilePath}': {ex.GetBaseException().Message}");
                 return false;
             }
 
@@ -56,7 +52,5 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages.Models
             configPref = Version;
             Config.Save();
         }
-        
-        internal static void ThrowInternalFailure(string txt) => MelonLogger.ThrowInternalFailure(txt);
     }
 }

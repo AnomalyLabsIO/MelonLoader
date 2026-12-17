@@ -1,6 +1,5 @@
 ﻿using System;
 using System.IO;
-using System.Text;
 using MelonLoader.Lemons.Cryptography;
 
 namespace MelonLoader.Il2CppAssemblyGenerator.Packages
@@ -18,25 +17,14 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
             Version = RemoteAPI.Info.MappingFileSHA512;
         }
 
-        internal override bool ShouldSetup()
+        internal override bool ShouldSetup() => false;
+
+        internal override bool IsValid(string path)
         {
-            if (string.IsNullOrEmpty(URL))
+            if (!File.Exists(path))
                 return false;
-            if (string.IsNullOrEmpty(Version))
-                return false;
-
-            if (!File.Exists(FilePath))
-                return true;
-
-            byte[] hash = lemonSHA512.ComputeHash(File.ReadAllBytes(FilePath));
-            StringBuilder hashstrb = new StringBuilder(128);
-            foreach (byte b in hash)
-                hashstrb.Append(b.ToString("x2"));
-            string hashstr = hashstrb.ToString();
-            if (!hashstr.Equals(Version, StringComparison.OrdinalIgnoreCase))
-                return true;
-
-            return false;
+            using var input = File.OpenRead(path);
+            return Convert.ToHexString(lemonSHA512.ComputeHash(input)).Equals(Version, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

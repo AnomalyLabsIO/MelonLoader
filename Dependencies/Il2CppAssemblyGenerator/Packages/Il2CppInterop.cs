@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -14,6 +14,12 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
 {
     internal class Il2CppInterop : Models.ExecutablePackage
     {
+#if ARM64
+        internal const bool NoXrefs = true;
+#else
+        internal const bool NoXrefs = false;
+#endif
+
         internal Il2CppInterop()
         {
             Version = typeof(Il2CppInteropGenerator).Assembly.CustomAttributes
@@ -31,10 +37,32 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
 
         internal override bool Execute()
         {
-            Core.Logger.Msg("Reading dumped assemblies for interop generation...");
+            var job = new InteropJob(Core.cpp2il.OutputFolder, OutputFolder, Core.GameAssemblyPath,
+                Core.unitydependencies.Destination, Core.deobfuscationRegex.Regex,
+                string.IsNullOrEmpty(Core.deobfuscationMap.Version) ? null : Core.deobfuscationMap.Destination,
+                MelonDebug.IsEnabled(), typeof(Il2CppInteropGenerator).Module.ModuleVersionId);
+#if WINDOWS && X64
+            if (Core.IsScpsl)
+            {
+                if (InteropWorker.TryRun(job))
+                    return true;
 
-            var resolver = new InteropResolver();
-            var inputAssemblies = Directory.GetFiles(Core.cpp2il.OutputFolder)
+                Core.Logger.Warning("Using in-process interop generation.");
+                Cleanup();
+            }
+#endif
+            Generate(job, message => Core.Logger.Msg(message), MelonDebug.Msg);
+            return true;
+        }
+
+        internal static void Generate(InteropJob job, Action<string> log, Action<string> debug)
+        {
+            if (job.GeneratorId != typeof(Il2CppInteropGenerator).Module.ModuleVersionId)
+                throw new InvalidOperationException("Il2CppInterop.Generator differs from the loader's version.");
+
+            log("Reading dumped assemblies for interop generation...");
+            using var resolver = new InteropResolver();
+            var inputAssemblies = Directory.GetFiles(job.Input)
                 .Where(f => f.EndsWith(".dll"))
                 .Select(f => ModuleDefinition.FromFile(f, new ModuleReaderParameters() { ModuleResolver = resolver }, false))
                 .Select(f => { resolver.Add(f); return f; })
@@ -43,88 +71,61 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
 
             var opts = new GeneratorOptions()
             {
-                GameAssemblyPath = Core.GameAssemblyPath,
+                GameAssemblyPath = job.GameAssembly,
                 Source = inputAssemblies,
-                OutputDir = OutputFolder,
-                UnityBaseLibsDir = Core.unitydependencies.Destination,
-                ObfuscatedNamesRegex = string.IsNullOrEmpty(Core.deobfuscationRegex.Regex) ? null : new Regex(Core.deobfuscationRegex.Regex),
+                OutputDir = job.Output,
+                UnityBaseLibsDir = job.UnityLibraries,
+                ObfuscatedNamesRegex = string.IsNullOrEmpty(job.Regex) ? null : new Regex(job.Regex),
                 Parallel = true,
                 Il2CppPrefixMode = GeneratorOptions.PrefixMode.OptOut,
-                
-#if ARM64
-                NoXrefCache = true,
-#endif
+                NoXrefCache = NoXrefs,
             };
 
-            //Inform cecil of the unity base libs
+            // Scope the Unity base libraries to generation.
             var trusted = (string)AppDomain.CurrentDomain.GetData("TRUSTED_PLATFORM_ASSEMBLIES");
-            var allUnityDlls = string.Join(Path.PathSeparator, Directory.GetFiles(Core.unitydependencies.Destination, "*.dll", SearchOption.TopDirectoryOnly));
-            // var allDumpedDlls = string.Join(Path.PathSeparator, Directory.GetFiles(Core.dumper.OutputFolder, "*.dll", SearchOption.TopDirectoryOnly));
+            var allUnityDlls = string.Join(Path.PathSeparator, Directory.GetFiles(job.UnityLibraries, "*.dll", SearchOption.TopDirectoryOnly));
             AppDomain.CurrentDomain.SetData("TRUSTED_PLATFORM_ASSEMBLIES", trusted + Path.PathSeparator + allUnityDlls);
 
-            if (!string.IsNullOrEmpty(Core.deobfuscationMap.Version))
-            {
-                Core.Logger.Msg("Loading Deobfuscation Map...");
-                opts.ReadRenameMap(Core.deobfuscationMap.Destination);
-            }
-
-            Core.Logger.Msg("Generating Interop Assemblies...");
-
-#if !DEBUG
             try
-#endif
             {
+                if (job.Map != null)
+                {
+                    log("Loading Deobfuscation Map...");
+                    opts.ReadRenameMap(job.Map);
+                }
+
+                log("Generating Interop Assemblies...");
                 Il2CppInteropGenerator.Create(opts)
-                    .AddLogger(new InteropLogger())
+                    .AddLogger(new InteropLogger(log, job.Debug ? debug : null))
                     .AddInteropAssemblyGenerator()
                     .Run();
             }
-#if !DEBUG
-            catch (Exception e)
+            finally
             {
-                Core.Logger.Error("Error Generating Interop Assemblies!", e);
-                return false;
+                AppDomain.CurrentDomain.SetData("TRUSTED_PLATFORM_ASSEMBLIES", trusted);
             }
-#endif
 
-            Core.Logger.Msg("Cleaning up...");
-            AppDomain.CurrentDomain.SetData("TRUSTED_PLATFORM_ASSEMBLIES", trusted);
-            //inputAssemblies.ForEach(a => a.Dispose());
-
-            Core.Logger.Msg("Interop Generation Complete!");
-            return true;
+            log("Interop Generation Complete!");
         }
     }
-    
-    internal class InteropLogger : ILogger
+
+    internal sealed record InteropJob(string Input, string Output, string GameAssembly, string UnityLibraries,
+        string Regex, string Map, bool Debug, Guid GeneratorId);
+
+    internal sealed class InteropLogger(Action<string> log, Action<string> debug) : ILogger
     {
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception exception, Func<TState, Exception, string> formatter)
         {
-            if (logLevel is LogLevel.Debug or LogLevel.Trace)
-            {
-                MelonDebug.Msg(formatter(state, exception));
-                return;
-            }
-            
-            Core.Logger.Msg(formatter(state, exception));
+            var write = logLevel is LogLevel.Debug or LogLevel.Trace ? debug : log;
+            write?.Invoke(formatter(state, exception));
         }
 
-        public bool IsEnabled(LogLevel logLevel)
-        {
-            return logLevel switch
-            {
-                LogLevel.Debug or LogLevel.Trace => MelonDebug.IsEnabled(),
-                _ => true
-            };
-        }
+        public bool IsEnabled(LogLevel logLevel) => debug != null || logLevel is not (LogLevel.Debug or LogLevel.Trace);
 
-        public IDisposable BeginScope<TState>(TState state)
-        {
-            throw new NotImplementedException();
-        }
+        public IDisposable BeginScope<TState>(TState state) => null;
     }
 
-    internal class InteropResolver : INetModuleResolver
+    internal class InteropResolver : INetModuleResolver, IDisposable
     {
         private readonly Dictionary<string, ModuleDefinition> _cache = new();
         

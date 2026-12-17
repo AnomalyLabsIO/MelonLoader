@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <TieredCompilation>false</TieredCompilation>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
+    <NuGetAudit>false</NuGetAudit>
+    <LoaderDir Condition="'$(LoaderDir)' == ''">../../Output/Release/win-x64/MelonLoader/net6</LoaderDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Mono.Cecil" HintPath="$(LoaderDir)/Mono.Cecil.dll" />
+    <Reference Include="MonoMod.RuntimeDetour" HintPath="$(LoaderDir)/MonoMod.RuntimeDetour.dll" />
+    <Reference Include="MonoMod.Utils" HintPath="$(LoaderDir)/MonoMod.Utils.dll" />
+  </ItemGroup>
+  <Target Name="StageControl" AfterTargets="Build">
+    <Copy SourceFiles="$(NuGetPackageRoot)monomod.runtimedetour/22.7.31.1/lib/net5.0/MonoMod.RuntimeDetour.dll"
+          DestinationFiles="$(TargetDir)stock.dll" />
+  </Target>
+</Project>

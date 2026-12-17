@@ -14,7 +14,6 @@ using MelonLoader.TinyJSON;
 using MelonLoader.InternalUtils;
 using AssetsTools.NET;
 using AssetsTools.NET.Extra;
-using MelonLoader.Lemons.Cryptography;
 using MelonLoader.Utils;
 
 namespace MelonLoader
@@ -24,13 +23,10 @@ namespace MelonLoader
         private static NativeLibrary.StringDelegate WineGetVersion;
         //private static readonly Random RandomNumGen = new();
         private static readonly MethodInfo StackFrameGetMethod = typeof(StackFrame).GetMethod("GetMethod", BindingFlags.Instance | BindingFlags.Public);
-        private static readonly LemonSHA256 sha256 = new();
-        private static readonly LemonSHA512 sha512 = new();
 
         internal static void Setup(AppDomain domain)
         {
-            using (var sha = SHA256.Create()) 
-                HashCode = ComputeSimpleSHA256Hash(Assembly.GetExecutingAssembly().Location);
+            HashCode = ComputeSimpleSHA256Hash(Assembly.GetExecutingAssembly().Location);
             
             Core.WelcomeMessage();
 
@@ -217,11 +213,9 @@ namespace MelonLoader
             if (!File.Exists(filePath))
                 return null;
 
-            byte[] byteHash = File.ReadAllBytes(filePath);
-            if (byteHash == null)
-                return null;
-
-            return sha256.ComputeHash(byteHash).ToString("X2");
+            using var stream = File.OpenRead(filePath);
+            using var sha256 = SHA256.Create();
+            return sha256.ComputeHash(stream).ToString("X2");
         }
 
         public static string ComputeSimpleSHA512Hash(string filePath)
@@ -229,11 +223,13 @@ namespace MelonLoader
             if (!File.Exists(filePath))
                 return null;
 
-            byte[] byteHash = File.ReadAllBytes(filePath);
-            if (byteHash == null)
-                return null;
-
-            return sha512.ComputeHash(byteHash).ToString("X2");
+            using var stream = File.OpenRead(filePath);
+            using var sha512 = SHA512.Create();
+#if NET6_0_OR_GREATER
+            return Convert.ToHexString(sha512.ComputeBuffered(stream));
+#else
+            return sha512.ComputeHash(stream).ToString("X2");
+#endif
         }
 
         public static string ToString(this byte[] data)

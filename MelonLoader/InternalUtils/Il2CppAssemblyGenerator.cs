@@ -13,6 +13,14 @@ namespace MelonLoader.InternalUtils
         private static readonly string modulePath = Path.Combine(MelonEnvironment.Il2CppAssemblyGeneratorDirectory, "Il2CppAssemblyGenerator.dll");
         public static readonly MelonModule.Info moduleInfo = new MelonModule.Info(modulePath, () => !MelonUtils.IsGameIl2Cpp());
 
+        internal static bool BeforePlugins { get; } =
+#if WINDOWS && X64
+            string.Equals(MelonEnvironment.GameExecutableName, "SCPSL", StringComparison.OrdinalIgnoreCase)
+            && Environment.GetEnvironmentVariable("SCPSL_METADATA_VERSION") != null;
+#else
+            false;
+#endif
+
         internal static bool Run()
         {
             if (MelonEnvironment.IsMonoRuntime)
@@ -29,27 +37,20 @@ namespace MelonLoader.InternalUtils
                 return false;
             }
 
-            if (MelonUtils.IsWindows)
-            {
-                IntPtr windowHandle = Process.GetCurrentProcess().MainWindowHandle;
-
 #if WINDOWS
-                BootstrapInterop.DisableCloseButton(windowHandle);
+            IntPtr windowHandle = Process.GetCurrentProcess().MainWindowHandle;
+            BootstrapInterop.DisableCloseButton(windowHandle);
 #endif
-            }
-
-            var ret = module.SendMessage("Run");
-            
-            if (MelonUtils.IsWindows)
+            try
             {
-                IntPtr windowHandle = Process.GetCurrentProcess().MainWindowHandle;
-
+                return module.SendMessage("Run") is 0;
+            }
+            finally
+            {
 #if WINDOWS
                 BootstrapInterop.EnableCloseButton(windowHandle);
 #endif
             }
-
-            return ret is 0;
         }
     }
 }

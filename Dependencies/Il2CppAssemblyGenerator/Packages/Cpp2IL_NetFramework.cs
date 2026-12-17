@@ -38,7 +38,8 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
                 || !Config.Values.DumperVersion.Equals(Version);
         }
 
-        internal override void Cleanup() { }
+        internal override bool IsValid(string path)
+            => FileHandler.ValidFile(Path.Combine(path, Path.GetFileName(ExeFilePath)));
 
         internal override void Save()
             => Save(ref Config.Values.DumperVersion);

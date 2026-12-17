@@ -19,5 +19,14 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
 
         internal override void Save()
             => Save(ref Config.Values.UnityVersion);
+
+        internal override bool IsValid(string path)
+        {
+            if (!FileHandler.ValidFile(Path.Combine(path, "UnityEngine.dll")))
+                return false;
+            // All 78 managed DLLs in MelonLoader.UnityDependencies/6000.4.11/Managed.zip.
+            return !Core.IsScpsl || Version != "6000.4.11" ||
+                FileHandler.LibraryHash(path) == "A5651C995E966A152A8C70DCF3A3DAA7D099829CB29D86B18F1832C29895B14A";
+        }
     }
 }

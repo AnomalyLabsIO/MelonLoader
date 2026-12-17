@@ -117,6 +117,15 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
         internal override void Save()
             => Save(ref Config.Values.DumperVersion);
 
+        internal override bool IsValid(string path)
+        {
+            if (FilePath != Destination)
+                return FileHandler.ValidFile(Path.Combine(path, Path.GetFileName(ExeFilePath)));
+            // SHA-256 published on the Cpp2IL Windows x64 release asset.
+            return FileHandler.ValidFile(path, Core.IsScpsl && Version == "2022.1.0-pre-release.21"
+                ? "663FB432433B4371FD1EE0EBC321A8FFF2A9AAC5AC4230C843F9E03DDEE4E04C" : null);
+        }
+
 #if OSX
         internal override bool OnProcess()
         {
@@ -124,7 +133,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
             if (!processed)
                 return false;
 
-            var process = Process.Start("chmod", $"+x \"{FilePath}\"");
+            var process = Process.Start("chmod", $"+x \"{ExeFilePath}\"");
             process?.WaitForExit();
             if (process?.ExitCode != 0)
             {

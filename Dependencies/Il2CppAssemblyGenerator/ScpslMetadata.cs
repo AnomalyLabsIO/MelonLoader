@@ -1,5 +1,4 @@
 using System;
-using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -12,7 +11,9 @@ namespace MelonLoader.Il2CppAssemblyGenerator;
 // using the original metadata, including its original version field.
 internal sealed class ScpslMetadata
 {
-    private readonly byte[] _bytes;
+    private readonly string _path;
+    private readonly byte[] _hash;
+    private readonly int _version;
     private readonly string _unityVersion;
     internal string Identity { get; }
 
@@ -33,13 +34,18 @@ internal sealed class ScpslMetadata
 
     private ScpslMetadata(string path, int version, string unityVersion)
     {
-        _bytes = File.ReadAllBytes(path);
-        if (_bytes.Length < 8 || BinaryPrimitives.ReadUInt32LittleEndian(_bytes) != 0xFAB11BAF)
+        using var source = File.OpenRead(path);
+        using var header = new BinaryReader(source);
+        if (source.Length < 8 || header.ReadUInt32() != 0xFAB11BAF)
             throw new InvalidDataException($"Invalid IL2CPP metadata header in {path}.");
 
+        source.Position = 0;
+        using var sha = SHA256.Create();
+        _path = path;
+        _hash = sha.ComputeHash(source);
+        _version = version;
         _unityVersion = unityVersion;
-        Identity = $"{version}:{unityVersion}:{Convert.ToHexString(SHA256.HashData(_bytes))}";
-        BinaryPrimitives.WriteInt32LittleEndian(_bytes.AsSpan(4), version);
+        Identity = $"{version}:{unityVersion}:{Convert.ToHexString(_hash)}";
     }
 
     internal bool IsCurrent(string identity, List<string> files, string directory)
@@ -52,7 +58,19 @@ internal sealed class ScpslMetadata
         string path = Path.GetTempFileName();
         try
         {
-            File.WriteAllBytes(path, _bytes);
+            // Only a cache miss needs a parser copy. Refuse a mid-launch game update.
+            using (var source = File.OpenRead(_path))
+            using (var copy = File.Create(path))
+            {
+                source.CopyTo(copy);
+                copy.Position = 0;
+                using var sha = SHA256.Create();
+                if (!sha.ComputeHash(copy).SequenceEqual(_hash))
+                    throw new IOException($"Metadata changed during generation: {_path}");
+                copy.Position = 4;
+                using var header = new BinaryWriter(copy);
+                header.Write(_version);
+            }
             return execute([
                 "--force-binary-path", $"\"{binaryPath}\"",
                 "--force-metadata-path", $"\"{path}\"",

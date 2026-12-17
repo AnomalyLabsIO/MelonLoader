@@ -1,0 +1,124 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+using MelonLoader;
+using MelonLoader.CompatibilityLayers;
+
+// Bind only the synthetic DLL built beside this test.
+var fixture = NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory, "GameAssembly.dll"));
+NativeLibrary.SetDllImportResolver(typeof(ScpslModule).Assembly,
+    (name, _, _) => name == "GameAssembly.dll" ? fixture : IntPtr.Zero);
+
+[DllImport("GameAssembly.dll", EntryPoint = "calls")] static extern int Calls();
+[DllImport("GameAssembly.dll", EntryPoint = "configure")]
+static extern void Configure(FieldAttributes flags, int type, int inherited, int duplicate, int ready);
+[DllImport("GameAssembly.dll", EntryPoint = "configure_args")] static extern void ConfigureArgs(ArgsCase scenario);
+[DllImport("GameAssembly.dll", EntryPoint = "args_ok")] static extern int ArgsOk();
+
+var module = new ScpslModule();
+module.OnInitialize();
+if (Calls() != 0 || MelonEvents.OnPreInitialization.Callback == null ||
+    MelonEvents.OnSceneWasLoaded.Callback != StartupLoading.OnSceneLoaded)
+    throw new Exception("Expected deferred initialization");
+Console.WriteLine("PASS compatibility layer defers startup work until its runtime callbacks");
+
+const FieldAttributes writable = FieldAttributes.Public | FieldAttributes.Static;
+void Check(string name, bool success = false, FieldAttributes flags = writable,
+    int type = 2, int inherited = 0, int duplicate = 0, int ready = 1, ArgsCase argsCase = ArgsCase.Lazy)
+{
+    Configure(flags, type, inherited, duplicate, ready);
+    MelonLoader.InternalUtils.UnityInformationHandler.GameVersion =
+        argsCase >= ArgsCase.Direct ? "14.2.9" : "15.0.0";
+    ConfigureArgs(argsCase);
+    var results = module.LoggerInstance.Results;
+    results.Clear();
+    MelonEvents.OnPreInitialization.Callback();
+    bool offline = ready != 0 && argsCase is ArgsCase.Lazy or ArgsCase.Warm or ArgsCase.Empty or ArgsCase.WarmAppend
+        or ArgsCase.Direct or ArgsCase.DirectWarm;
+    if (Calls() != (success ? 1231 : 11) || !results.SequenceEqual(new[] { success, offline }) || ArgsOk() == 0)
+        throw new Exception($"{name} failed with call sequence {Calls()}, results [{string.Join(", ", results)}], args_ok {ArgsOk()}");
+    Console.WriteLine($"PASS {name}");
+}
+
+Check("initialize before marking modded and append -noauth after the original arguments", success: true);
+Check("ambiguous declarations", duplicate: 1);
+Check("instance field", flags: FieldAttributes.Public);
+Check("read-only field", flags: writable | FieldAttributes.InitOnly);
+Check("literal field", flags: writable | FieldAttributes.Literal);
+Check("non-boolean field", type: 8);
+Check("inherited field", inherited: 1);
+Check("uninitialized runtime", ready: 0);
+Check("preserve existing -noauth in System.StartupArgs", success: true, argsCase: ArgsCase.Warm);
+Check("append to a populated System.StartupArgs cache", success: true, argsCase: ArgsCase.WarmAppend);
+Check("append to an empty cache", success: true, argsCase: ArgsCase.Empty);
+Check("missing _argsCache", success: true, argsCase: ArgsCase.Missing);
+Check("non-string array", success: true, argsCase: ArgsCase.WrongElement);
+Check("incompatible Args getter return type", success: true, argsCase: ArgsCase.WrongGetter);
+Check("Args getter exception", success: true, argsCase: ArgsCase.GetterError);
+Check("release the array handle when string allocation fails", success: true, argsCase: ArgsCase.StringError);
+Check("detect a write ignored by the Args getter", success: true, argsCase: ArgsCase.IgnoredWrite);
+Check("ambiguous _argsCache declarations", success: true, argsCase: ArgsCase.Duplicate);
+Check("14.2.9 initializes and reads the static Args field", success: true, argsCase: ArgsCase.Direct);
+Check("14.2.9 preserves existing offline argument", success: true, argsCase: ArgsCase.DirectWarm);
+Check("14.2.9 rejects a literal Args field", success: true, argsCase: ArgsCase.DirectLiteral);
+Check("14.2.9 detects an ignored Args write", success: true, argsCase: ArgsCase.DirectIgnored);
+
+enum ArgsCase { Lazy, Warm, Empty, Missing, WrongElement, GetterError, StringError, IgnoredWrite, Duplicate, WarmAppend,
+    WrongGetter, Direct, DirectWarm, DirectLiteral, DirectIgnored }
+
+namespace MelonLoader.InternalUtils
+{
+    internal static class UnityInformationHandler
+    {
+        public static string GameVersion;
+        public static string EngineVersion => GameVersion == "14.2.9" ? "6000.0.43f1" : "6000.4.11f1";
+    }
+}
+
+namespace MelonLoader
+{
+    internal sealed class PatchShieldAttribute : Attribute { }
+    internal static class MelonEvents
+    {
+        internal static readonly TestEvent OnPreInitialization = new();
+        internal static readonly SceneEvent OnSceneWasLoaded = new();
+        internal sealed class SceneEvent
+        {
+            public Action<int, string> Callback;
+            public void Subscribe(Action<int, string> callback, int priority, bool unsubscribeOnFirstInvocation)
+            {
+                if (!unsubscribeOnFirstInvocation || priority != int.MinValue)
+                    throw new Exception("Expected one early scene hook");
+                Callback = callback;
+            }
+        }
+        internal sealed class TestEvent
+        {
+            public Action Callback;
+            public void Subscribe(Action callback) => Callback += callback;
+        }
+    }
+}
+
+namespace MelonLoader.CompatibilityLayers
+{
+    // This native fixture exercises pre-initialization only. Unity is not present.
+    internal static class StartupLoading
+    {
+        internal static void OnSceneLoaded(int index, string name) => throw new NotSupportedException();
+    }
+}
+
+namespace MelonLoader.Modules
+{
+    internal abstract class MelonModule
+    {
+        public abstract void OnInitialize();
+        public readonly Log LoggerInstance = new();
+        public sealed class Log
+        {
+            public readonly List<bool> Results = new();
+            public void Msg(string text) => Results.Add(true);
+            public void Warning(string text) => Results.Add(false);
+        }
+    }
+}

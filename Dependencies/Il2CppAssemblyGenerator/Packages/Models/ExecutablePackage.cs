@@ -3,16 +3,12 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
-using System.Threading;
 
 namespace MelonLoader.Il2CppAssemblyGenerator.Packages.Models
 {
     internal class ExecutablePackage : PackageBase
     {
-        internal static AutoResetEvent ResetEvent_Output;
-        internal static AutoResetEvent ResetEvent_Error;
         internal string OutputFolder;
         internal string ExeFilePath;
 
@@ -31,7 +27,6 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages.Models
             if (!File.Exists(ExeFilePath))
             {
                 Core.Logger.Error($"{ExeFilePath} does not Exist!");
-                ThrowInternalFailure($"Failed to Execute {Name}!");
                 return false;
             }
 
@@ -48,9 +43,6 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages.Models
                 if (!Directory.Exists(tempFolder))
                     Directory.CreateDirectory(tempFolder);
 
-                ResetEvent_Output = new AutoResetEvent(false);
-                ResetEvent_Error = new AutoResetEvent(false);
-
                 ProcessStartInfo processStartInfo = new ProcessStartInfo(ExeFilePath, parenthesize_args
                     ?
                     string.Join(" ", args.Where(s => !string.IsNullOrEmpty(s)).Select(it => "\"" + Regex.Replace(it, @"(\\+)$", @"$1$1") + "\""))
@@ -60,6 +52,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages.Models
                 processStartInfo.UseShellExecute = false;
                 processStartInfo.RedirectStandardOutput = true;
                 processStartInfo.RedirectStandardError = true;
+                processStartInfo.RedirectStandardInput = true;
                 processStartInfo.CreateNoWindow = true;
                 processStartInfo.WorkingDirectory = Path.GetDirectoryName(ExeFilePath)!;
 
@@ -78,44 +71,36 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages.Models
 
                 Core.Logger.Msg("\"" + ExeFilePath + "\" " + processStartInfo.Arguments);
 
-                Process process = new Process();
-                process.StartInfo = processStartInfo;
+                using Process process = new Process { StartInfo = processStartInfo };
                 process.OutputDataReceived += OutputStream;
                 process.ErrorDataReceived += ErrorStream;
                 process.Start();
-
-                SetProcessId(process.Id);
+                // Cpp2IL calls ReadLine after some fatal errors. A hidden child has no user input.
+                process.StandardInput.Close();
 
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
 
+                // The parameterless overload also drains both asynchronous readers.
                 process.WaitForExit();
-                ResetEvent_Output.WaitOne();
-                ResetEvent_Error.WaitOne();
-
-                SetProcessId(0);
 
                 if (Directory.Exists(tempFolder))
                     Directory.Delete(tempFolder, true);
 
-                return process.ExitCode == 0;
+                if (process.ExitCode == 0)
+                    return true;
+                Core.Logger.Error($"{Name} exited with code {process.ExitCode}.");
             }
             catch (Exception ex)
             {
                 Core.Logger.Error(ex.ToString());
-                ThrowInternalFailure($"Failed to Execute {Name}!");
             }
 
             return false;
         }
 
-        private static void OutputStream(object sender, DataReceivedEventArgs e) { if (e.Data == null) ResetEvent_Output.Set(); else Core.Logger.Msg(e.Data); }
-        private static void ErrorStream(object sender, DataReceivedEventArgs e) { if (e.Data == null) ResetEvent_Error.Set(); else Core.Logger.Error(e.Data); }
-        
-        private static void SetProcessId(int id)
-        {
-            //MelonLogger.Warning($"TODO: SetProcessId({id})");
-        }
+        private static void OutputStream(object sender, DataReceivedEventArgs e) { if (e.Data != null) Core.Logger.Msg(e.Data); }
+        private static void ErrorStream(object sender, DataReceivedEventArgs e) { if (e.Data != null) Core.Logger.Error(e.Data); }
         
 #if LINUX// user permissions
         const int S_IRUSR = 0x100;

@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System;
 using System.Net.Http;
 using MelonLoader.Il2CppAssemblyGenerator.Packages;
@@ -25,6 +25,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator
         internal static DeobfuscationRegex deobfuscationRegex = null;
 
         internal static bool AssemblyGenerationNeeded = false;
+        internal static bool IsScpsl { get; private set; }
 
         internal static MelonLogger.Instance Logger;
 
@@ -46,17 +47,22 @@ namespace MelonLoader.Il2CppAssemblyGenerator
         {
             try
             {
+                using var lease = new FileStream(Path.Combine(BasePath, ".generation.lock"), FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
                 return Generate();
             }
-            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            catch (Exception ex)
             {
-                Logger.Error($"Assembly generation failed: {ex.Message}");
+                Logger.Error("Assembly generation failed", ex);
                 return 1;
             }
         }
 
         private static int Generate()
         {
+            il2cppinterop = new Packages.Il2CppInterop();
+            var cache = new GenerationCache(MelonEnvironment.Il2CppAssembliesDirectory, il2cppinterop.OutputFolder);
+            cache.Recover();
             Config.Initialize();
 
             var metadata = ScpslMetadata.Read(MelonEnvironment.GameExecutableName, MelonEnvironment.Il2CppDataDirectory,
@@ -66,7 +72,10 @@ namespace MelonLoader.Il2CppAssemblyGenerator
                 : !string.IsNullOrEmpty(Config.Values.ParserMetadataIdentity))
                 AssemblyGenerationNeeded = true;
 
-            if (!LoaderConfig.Current.UnityEngine.ForceOfflineGeneration)
+            IsScpsl = metadata != null;
+            if (IsScpsl)
+                Logger.Msg("Using local SCP:SL generation settings. Skipping RemoteAPI.");
+            else if (!LoaderConfig.Current.UnityEngine.ForceOfflineGeneration)
                 RemoteAPI.Contact();
 
             Cpp2IL cpp2IL_netcore = new Cpp2IL();
@@ -83,7 +92,6 @@ namespace MelonLoader.Il2CppAssemblyGenerator
                 cpp2il = cpp2IL_netcore;
             cpp2il_scrs = new Cpp2IL_StrippedCodeRegSupport(cpp2il);
 
-            il2cppinterop = new Packages.Il2CppInterop();
             unitydependencies = new UnityDependencies();
             deobfuscationMap = new DeobfuscationMap();
             deobfuscationRegex = new DeobfuscationRegex();
@@ -103,91 +111,48 @@ namespace MelonLoader.Il2CppAssemblyGenerator
 
             deobfuscationRegex.Setup();
 
-            string CurrentGameAssemblyHash;
             Logger.Msg("Checking GameAssembly...");
-            MelonDebug.Msg($"Last GameAssembly Hash: {Config.Values.GameAssemblyHash}");
-            MelonDebug.Msg($"Current GameAssembly Hash: {CurrentGameAssemblyHash = MelonUtils.ComputeSimpleSHA512Hash(GameAssemblyPath)}");
+            var settings = LoaderConfig.Current.UnityEngine;
+            var options = new GenerationInputs(1, null, metadata?.Identity, unitydependencies.Version, cpp2il.Version,
+                cpp2il_scrs.Version, il2cppinterop.Version, deobfuscationRegex.Regex, deobfuscationMap.Version,
+                settings.EnableCpp2ILCallAnalyzer, settings.EnableCpp2ILNativeMethodDetector, !Packages.Il2CppInterop.NoXrefs);
 
-            if (string.IsNullOrEmpty(Config.Values.GameAssemblyHash)
-                || !Config.Values.GameAssemblyHash.Equals(CurrentGameAssemblyHash))
-                AssemblyGenerationNeeded = true;
+            var wrappers = IsScpsl ? new WrapperVerificationCache() : null;
+            bool current = cache.Check(options, () => MelonUtils.ComputeSimpleSHA512Hash(GameAssemblyPath),
+                AssemblyGenerationNeeded, out var inputs, wrappers == null ? null : wrappers.Add);
+            if (string.IsNullOrEmpty(inputs.GameAssembly))
+                throw new FileNotFoundException("Missing GameAssembly.", GameAssemblyPath);
 
-            if (!AssemblyGenerationNeeded)
+            if (current)
             {
+                if (wrappers != null)
+                    _ = wrappers.Start();
                 Logger.Msg("Assembly is up to date. No Generation Needed.");
                 return 0;
             }
+
             Logger.Msg("Assembly Generation Needed!");
-
-            cpp2il.Cleanup();
             il2cppinterop.Cleanup();
-
-            bool dumped = metadata == null ? cpp2il.Execute() : metadata.RunCpp2IL(GameAssemblyPath, cpp2IL_netcore.ExecuteWithInput);
-            if (!dumped)
+            try
             {
-                if (!LoaderConfig.Current.UnityEngine.KeepCpp2ILOutput)
-                    cpp2il.Cleanup();
-                return 1;
+                bool dumped = metadata == null ? cpp2il.Execute() : metadata.RunCpp2IL(GameAssemblyPath, cpp2IL_netcore.ExecuteWithInput);
+                if (!dumped || !il2cppinterop.Execute())
+                    return 1;
+
+                Config.Values.OldFiles = cache.Publish(inputs, Config.Values.OldFiles);
+                Config.Values.GameAssemblyHash = inputs.GameAssembly;
+                Config.Values.ParserMetadataIdentity = metadata?.Identity;
+                Config.Values.DeobfuscationRegex = deobfuscationRegex.Regex;
+                Config.Save();
+                Logger.Msg("Assembly Generation Successful!");
+                return 0;
             }
-
-            if (!il2cppinterop.Execute())
+            finally
             {
-                if (!LoaderConfig.Current.UnityEngine.KeepCpp2ILOutput)
+                if (!settings.KeepCpp2ILOutput)
                     cpp2il.Cleanup();
                 il2cppinterop.Cleanup();
-                return 1;
             }
-
-            OldFiles_Cleanup();
-            OldFiles_LAM();
-
-            if (!LoaderConfig.Current.UnityEngine.KeepCpp2ILOutput)
-                cpp2il.Cleanup();
-            il2cppinterop.Cleanup();
-
-            Logger.Msg("Assembly Generation Successful!");
-            deobfuscationRegex.Save();
-            Config.Values.GameAssemblyHash = CurrentGameAssemblyHash;
-            Config.Values.ParserMetadataIdentity = metadata?.Identity;
-            Config.Save();
-
-            return 0;
-        }
-
-        private static void OldFiles_Cleanup()
-        {
-            if (Config.Values.OldFiles.Count <= 0)
-                return;
-            for (int i = 0; i < Config.Values.OldFiles.Count; i++)
-            {
-                string filename = Config.Values.OldFiles[i];
-                string filepath = Path.Combine(MelonEnvironment.Il2CppAssembliesDirectory, filename);
-                if (File.Exists(filepath))
-                {
-                    Logger.Msg("Deleting " + filename);
-                    File.Delete(filepath);
-                }
-            }
-            Config.Values.OldFiles.Clear();
-        }
-
-        private static void OldFiles_LAM()
-        {
-            string[] filepathtbl = Directory.GetFiles(il2cppinterop.OutputFolder);
-            string il2CppAssembliesDirectory = MelonEnvironment.Il2CppAssembliesDirectory;
-            for (int i = 0; i < filepathtbl.Length; i++)
-            {
-                string filepath = filepathtbl[i];
-                string filename = Path.GetFileName(filepath);
-                Logger.Msg("Moving " + filename);
-                Config.Values.OldFiles.Add(filename);
-                string newfilepath = Path.Combine(il2CppAssembliesDirectory, filename);
-                if (File.Exists(newfilepath))
-                    File.Delete(newfilepath);
-                Directory.CreateDirectory(il2CppAssembliesDirectory);
-                File.Move(filepath, newfilepath);
-            }
-            Config.Save();
         }
     }
 }

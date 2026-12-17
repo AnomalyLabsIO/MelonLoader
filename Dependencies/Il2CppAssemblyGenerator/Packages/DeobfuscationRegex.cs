@@ -1,4 +1,4 @@
-﻿namespace MelonLoader.Il2CppAssemblyGenerator.Packages
+namespace MelonLoader.Il2CppAssemblyGenerator.Packages
 {
     internal class DeobfuscationRegex
     {
@@ -36,12 +36,6 @@
                     return;
                 }
             }
-        }
-
-        internal void Save()
-        {
-            Config.Values.DeobfuscationRegex = Regex;
-            Config.Save();
         }
     }
 }

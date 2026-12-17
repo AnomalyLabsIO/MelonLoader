@@ -30,34 +30,27 @@ namespace MelonLoader
             while (enumerator.MoveNext())
             {
                 string ModulePath = Path.Combine(BaseDirectory, enumerator.Current.FileName);
-                if (!File.Exists(ModulePath))
-                    continue;
-
                 try
                 {
-                    if (enumerator.Current.LoadSpecifier != null)
-                    {
-                        if (!enumerator.Current.LoadSpecifier())
-                        {
-                            //File.Delete(ModulePath);
-                            //string depsJson = Path.Combine(Path.GetDirectoryName(ModulePath), 
-                            //    Path.GetFileNameWithoutExtension(ModulePath) + ".deps.json");
-                            //if (File.Exists(depsJson))
-                            //    File.Delete(depsJson);
-
-                            continue;
-                        }
-                    }
-
-                    if (Interface != null)
+                    if (Interface != null || enumerator.Current.LoadSpecifier?.Invoke() == false)
                         continue;
+
+                    if (!File.Exists(ModulePath))
+                    {
+                        MelonLogger.Error($"Missing support module: {ModulePath}");
+                        continue;
+                    }
 
                     if (!LoadInterface(ModulePath))
                         continue;
                 }
                 catch (Exception ex)
                 {
-                    MelonDebug.Error($"Support Module [{enumerator.Current.FileName}] threw an Exception: {ex}");
+                    MelonLogger.Error($"Failed to initialize support module '{ModulePath}': {ex.GetBaseException()}");
+                    if (ex.GetBaseException() is ReflectionTypeLoadException loadError)
+                        foreach (var error in loadError.LoaderExceptions)
+                            if (error != null)
+                                MelonLogger.Error(error.ToString());
                     continue;
                 }
             }

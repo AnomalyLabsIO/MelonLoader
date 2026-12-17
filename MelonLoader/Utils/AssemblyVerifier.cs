@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace MelonLoader.Utils
 {
@@ -87,12 +88,7 @@ namespace MelonLoader.Utils
         private static void CountChars(string str, ref Dictionary<char, int> map)
         {
             foreach (char c in str)
-            {
-                if (map.ContainsKey(c))
-                    map[c]++;
-                else
-                    map.Add(c, 1);
-            }
+                CollectionsMarshal.GetValueRefOrAddDefault(map, c, out _)++;
         }
 
         internal static bool CheckAssembly(ModuleDefinition image)
@@ -197,7 +193,7 @@ namespace MelonLoader.Utils
 
         internal static (bool, string) VerifyFile(string assemblyFile)
         {
-            if (assemblyFile is not null)
+            if (assemblyFile is not null && !WrapperVerificationCache.TryUse(assemblyFile))
             {
                 var module = ModuleDefinition.FromFile(assemblyFile);
 

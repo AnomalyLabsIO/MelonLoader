@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using MelonLoader.InternalUtils;
 using MelonLoader.Modules;
 
 [assembly: MelonLoader.PatchShield]
@@ -12,12 +13,16 @@ internal sealed class ScpslModule : MelonModule
     private const string NoAuth = "-noauth";
     private const int BooleanType = 0x02, StringType = 0x0e, SzArrayType = 0x1d;
 
+    internal static bool Is1429 => UnityInformationHandler.GameVersion == "14.2.9" &&
+        UnityInformationHandler.EngineVersion.ToString() == "6000.0.43f1";
+
     public override void OnInitialize()
     {
         if (OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
         {
             MelonEvents.OnPreInitialization.Subscribe(MarkModded);
             MelonEvents.OnPreInitialization.Subscribe(EnsureOfflineMode);
+            MelonEvents.OnSceneWasLoaded.Subscribe(StartupLoading.OnSceneLoaded, int.MinValue, unsubscribeOnFirstInvocation: true);
         }
     }
 
@@ -25,7 +30,7 @@ internal sealed class ScpslModule : MelonModule
     {
         try
         {
-            nint field = FindWritableField("CustomNetworkManager", "Modded", BooleanType, "");
+            nint field = FindStaticField("CustomNetworkManager", "Modded", BooleanType, false, "");
             // Run the static initializer first so it cannot reset the declaration.
             il2cpp_runtime_class_init(il2cpp_field_get_parent(field));
             byte enabled = 1;
@@ -42,26 +47,28 @@ internal sealed class ScpslModule : MelonModule
     {
         try
         {
-            // Northwood.SCPSL 15.0 declares StartupArgs in the global namespace.
-            nint field = FindWritableField("StartupArgs", "_argsCache", SzArrayType, "", "System");
+            // 14.2.9 initializes the public Args field once in its static constructor.
+            // 15.0 exposes a property whose getter populates the private cache.
+            bool direct = Is1429;
+            nint field = FindStaticField("StartupArgs", direct ? "Args" : "_argsCache", SzArrayType, direct, "", "System");
             nint type = il2cpp_field_get_type(field);
             nint element = il2cpp_type_get_class_or_element_class(type);
             if (element == 0 || il2cpp_type_get_type(il2cpp_class_get_type(element)) != StringType)
-                throw new InvalidOperationException("StartupArgs._argsCache must be a string array.");
+                throw new InvalidOperationException("StartupArgs must contain a string array.");
 
             nint owner = il2cpp_field_get_parent(field);
-            nint getter = il2cpp_class_get_method_from_name(owner, "get_Args", 0);
-            if (getter == 0 || il2cpp_method_is_instance(getter) != 0 ||
-                il2cpp_type_equals(il2cpp_method_get_return_type(getter), type) == 0)
+            nint getter = direct ? 0 : il2cpp_class_get_method_from_name(owner, "get_Args", 0);
+            if (!direct && (getter == 0 || il2cpp_method_is_instance(getter) != 0 ||
+                il2cpp_type_equals(il2cpp_method_get_return_type(getter), type) == 0))
                 throw new MissingMethodException("StartupArgs", "get_Args");
 
             // Let the game populate its cache before appending to it.
             il2cpp_runtime_class_init(owner);
-            var args = ReadArgs(getter);
+            var args = ReadArgs(field, getter);
             if (!HasNoAuth(args))
             {
                 AppendNoAuth(field, element, args);
-                if (!HasNoAuth(ReadArgs(getter)))
+                if (!HasNoAuth(ReadArgs(field, getter)))
                     throw new InvalidOperationException("StartupArgs.Args did not retain -noauth.");
             }
             LoggerInstance.Msg("Verified -noauth in SCP:SL startup arguments.");
@@ -74,9 +81,13 @@ internal sealed class ScpslModule : MelonModule
 
     private static unsafe nint* Elements(nint array) => (nint*)((byte*)array + il2cpp_array_object_header_size());
 
-    private static unsafe ReadOnlySpan<nint> ReadArgs(nint getter)
+    private static unsafe ReadOnlySpan<nint> ReadArgs(nint field, nint getter)
     {
-        nint array = il2cpp_runtime_invoke(getter, 0, 0, out nint exception);
+        nint array, exception = 0;
+        if (getter == 0)
+            il2cpp_field_static_get_value(field, out array);
+        else
+            array = il2cpp_runtime_invoke(getter, 0, 0, out exception);
         if (exception != 0 || array == 0)
             throw new InvalidOperationException("Could not read StartupArgs.Args.");
         return new ReadOnlySpan<nint>(Elements(array), checked((int)il2cpp_array_length(array)));
@@ -117,13 +128,14 @@ internal sealed class ScpslModule : MelonModule
 
     // Pre-initialization runs after il2cpp_init but before interop assembly generation.
     // The declaring assembly has changed between releases. Resolve by class and field.
-    private static unsafe nint FindWritableField(string className, string fieldName, int expectedType, params string[] namespaces)
+    private static unsafe nint FindStaticField(string className, string fieldName, int expectedType, bool initOnly, params string[] namespaces)
     {
         nint domain = il2cpp_domain_get();
         if (domain == 0)
             throw new InvalidOperationException("IL2CPP is not initialized.");
 
         const FieldAttributes mask = FieldAttributes.Static | FieldAttributes.Literal | FieldAttributes.InitOnly;
+        var flags = initOnly ? FieldAttributes.Static | FieldAttributes.InitOnly : FieldAttributes.Static;
         nint match = 0;
         nint* assemblies = il2cpp_domain_get_assemblies(domain, out nuint count);
         for (nuint i = 0; assemblies != null && i < count; i++)
@@ -137,13 +149,13 @@ internal sealed class ScpslModule : MelonModule
                 if (owner == 0)
                     continue;
                 nint field = il2cpp_class_get_field_from_name(owner, fieldName);
-                if (field == 0 || il2cpp_field_get_parent(field) != owner || (il2cpp_field_get_flags(field) & mask) != FieldAttributes.Static)
+                if (field == 0 || il2cpp_field_get_parent(field) != owner || (il2cpp_field_get_flags(field) & mask) != flags)
                     continue;
                 nint type = il2cpp_field_get_type(field);
                 if (type == 0 || il2cpp_type_get_type(type) != expectedType)
                     continue;
                 if (match != 0 && match != field)
-                    throw new AmbiguousMatchException($"Multiple writable {className}.{fieldName} fields found.");
+                    throw new AmbiguousMatchException($"Multiple static {className}.{fieldName} fields found.");
                 match = field;
             }
         }
@@ -162,6 +174,7 @@ internal sealed class ScpslModule : MelonModule
     [DllImport(Library, ExactSpelling = true)] private static extern nint il2cpp_field_get_type(nint field);
     [DllImport(Library, ExactSpelling = true)] private static extern int il2cpp_type_get_type(nint type);
     [DllImport(Library, ExactSpelling = true)] private static extern void il2cpp_runtime_class_init(nint owner);
+    [DllImport(Library, ExactSpelling = true)] private static extern void il2cpp_field_static_get_value(nint field, out nint value);
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe void il2cpp_field_static_set_value(nint field, void* value);
     [DllImport(Library, ExactSpelling = true)] private static extern nint il2cpp_type_get_class_or_element_class(nint type);
     [DllImport(Library, ExactSpelling = true)] private static extern nint il2cpp_class_get_type(nint owner);

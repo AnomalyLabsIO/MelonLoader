@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <DefineConstants>$(DefineConstants);WINDOWS;X64;SM_Il2Cpp</DefineConstants>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
+    <NuGetAudit>false</NuGetAudit>
+    <Generator>../../Dependencies/Il2CppAssemblyGenerator</Generator>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Generator)/Packages/Models/*.cs" />
+    <Compile Include="$(Generator)/FileHandler.cs;$(Generator)/Extensions.cs" />
+    <Compile Include="$(Generator)/GenerationCache.cs" />
+    <Compile Include="../../MelonLoader/InternalUtils/BufferedHash.cs" />
+    <Compile Include="$(Generator)/ScpslMetadata.cs" />
+    <Compile Include="../../Dependencies/SupportModules/ComponentSiblingFix.cs" />
+  </ItemGroup>
+</Project>

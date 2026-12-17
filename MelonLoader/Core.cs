@@ -25,6 +25,16 @@ namespace MelonLoader
         internal static HarmonyLib.Harmony HarmonyInstance;
         internal static bool Is_ALPHA_PreRelease = false;
 
+#if NET6_0_OR_GREATER
+        internal static void InitializeGeneratorWorker()
+        {
+            HarmonyInstance = new HarmonyLib.Harmony("MelonLoader.Il2CppAssemblyGenerator");
+            Fixes.AsmResolver.AsmResolverUtf8StringConcatFix.Install(throwOnFailure: true);
+            Fixes.Il2CppInterop.Il2CppInteropUnmangleMethodNameFix.Install(throwOnFailure: true);
+            Fixes.Il2CppInterop.Il2CppInteropFixes.InstallGeneratorFixes();
+        }
+#endif
+
         internal static int Initialize()
         {
             // The config should be set before running anything else due to static constructors depending on it
@@ -104,7 +114,8 @@ namespace MelonLoader
             }
 
             Environment.SetEnvironmentVariable("IL2CPP_INTEROP_DATABASES_LOCATION", MelonEnvironment.Il2CppAssembliesDirectory);
-            MelonAssemblyResolver.AddSearchDirectory(MelonEnvironment.Il2CppAssembliesDirectory);
+            if (!Il2CppAssemblyGenerator.BeforePlugins)
+                MelonAssemblyResolver.AddSearchDirectory(MelonEnvironment.Il2CppAssembliesDirectory);
 
 #else
 
@@ -154,6 +165,8 @@ namespace MelonLoader
             //Fixes.Il2CppInterop.Il2CppInteropIl2CppObjectBaseFix.Install();
             Fixes.Il2CppInterop.Il2CppInteropInjectorHelpersSetupFix.Install();
             Fixes.Il2CppInterop.Il2CppInteropGetFieldDefaultValueFix.Install();
+            if (Il2CppAssemblyGenerator.BeforePlugins)
+                Fixes.Il2CppInterop.Il2CppInteropSignatureFix.Install();
             Fixes.Il2CppInterop.Il2CppICallInjector.Install();
 
 #endif
@@ -166,6 +179,17 @@ namespace MelonLoader
 #endif
 
             MelonPreferences.Load();
+
+#if NET6_0_OR_GREATER
+            // Plugin discovery loads referenced assemblies into the default context. Once
+            // loaded, a wrapper cannot be replaced in that context for this process.
+            if (Il2CppAssemblyGenerator.BeforePlugins)
+            {
+                if (PreSetup() != 0)
+                    return 1;
+                MelonAssemblyResolver.AddSearchDirectory(MelonEnvironment.Il2CppAssembliesDirectory);
+            }
+#endif
 
             MelonCompatibilityLayer.LoadModules();
 
@@ -199,8 +223,14 @@ namespace MelonLoader
 
         internal static bool Start()
         {
+            if (!_success)
+                return false;
+
             MelonEvents.OnApplicationEarlyStart.Invoke();
-            MelonStartScreen.LoadAndRun(PreSetup);
+#if NET6_0_OR_GREATER
+            if (!Il2CppAssemblyGenerator.BeforePlugins)
+#endif
+                MelonStartScreen.LoadAndRun(PreSetup);
 
             if (!_success)
                 return false;
@@ -209,8 +239,17 @@ namespace MelonLoader
             MelonFolderHandler.LoadMelons(MelonFolderHandler.ScanType.Mods);
 
             MelonEvents.OnPreSupportModule.Invoke();
+#if NET6_0_OR_GREATER
+            try
+            {
+                if (!SupportModule.Setup())
+                    return false;
+            }
+            finally { WrapperVerificationCache.Stop(); }
+#else
             if (!SupportModule.Setup())
                 return false;
+#endif
 
             MelonDebug.Msg("Invoking AddUnityDebugLog");
             AddUnityDebugLog();

@@ -8,6 +8,16 @@
         <DebugType>embedded</DebugType>
         <PreserveCompilationContext>false</PreserveCompilationContext>
     </PropertyGroup>
+    <!-- Keep the module loadable in-game. Its apphost runs only the interop pass. -->
+    <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+        <OutputType>Exe</OutputType>
+        <SelfContained>false</SelfContained>
+        <UseAppHost>true</UseAppHost>
+        <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+        <TieredCompilation>false</TieredCompilation>
+        <TieredPGO>false</TieredPGO>
+        <ServerGarbageCollection>true</ServerGarbageCollection>
+    </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="$(SolutionDir)\MelonLoader\MelonLoader.csproj" Private="false" />
         <PackageReference Include="AssetRipper.Primitives" Version="$(AssetRipperVersion)" ExcludeAssets="Runtime" />

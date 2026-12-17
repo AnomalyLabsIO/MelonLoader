@@ -50,7 +50,10 @@ namespace MelonLoader.Support
                     //    && (fileName == "Il2Cppmscorlib"))
                     //    MelonAssemblyResolver.GetAssemblyResolveInfo(coreLibName).Override = asm;
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    MelonLogger.Warning($"Failed to load generated assembly '{file}': {ex.GetBaseException().Message}");
+                }
             }
 
             UnityMappers.RegisterMappers();

@@ -54,7 +54,7 @@ namespace MelonLoader
         public virtual void OnPreInitialization() { }
 
         /// <summary>
-        /// Runs after Game Initialization, before OnApplicationStart and before Assembly Generation on Il2Cpp games
+        /// Runs after game initialization and before OnApplicationStart. SCP:SL prepares interop before plugin discovery.
         /// </summary>
         public virtual void OnApplicationEarlyStart() { }
 

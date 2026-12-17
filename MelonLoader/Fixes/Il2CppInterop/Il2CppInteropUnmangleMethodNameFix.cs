@@ -19,7 +19,7 @@ namespace MelonLoader.Fixes.Il2CppInterop
         private static MethodInfo _unmangleMethodNameWithSignature;
         private static MethodInfo _unmangleMethodNameWithSignaturePrefix;
 
-        internal static void Install()
+        internal static void Install(bool throwOnFailure = false)
         {
             try
             {
@@ -46,7 +46,7 @@ namespace MelonLoader.Fixes.Il2CppInterop
                 Core.HarmonyInstance.Patch(_unmangleMethodNameWithSignature,
                     new HarmonyMethod(_unmangleMethodNameWithSignaturePrefix));
             }
-            catch (Exception e)
+            catch (Exception e) when (!throwOnFailure)
             {
                 MelonLogger.Warning(e);
             }
