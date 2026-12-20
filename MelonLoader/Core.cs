@@ -263,7 +263,11 @@ namespace MelonLoader
             MelonEvents.MelonHarmonyInit.Invoke();
 
             MelonDebug.Msg("Invoking OnApplicationStart");
+#if NET6_0_OR_GREATER
+            MelonStartup.Run();
+#else
             MelonEvents.OnApplicationStart.Invoke();
+#endif
 
             return true;
         }

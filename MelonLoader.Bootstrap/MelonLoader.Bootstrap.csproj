@@ -91,6 +91,11 @@
         <None Include="$(SolutionDir)/LICENSE.md" CopyToOutputDirectory="PreserveNewest" Link="MelonLoader/Documentation/%(Filename)%(Extension)" />
         <None Include="$(SolutionDir)/CHANGELOG.md" CopyToOutputDirectory="PreserveNewest" Link="MelonLoader/Documentation/%(Filename)%(Extension)" />
         <None Include="$(SolutionDir)/README.md" CopyToOutputDirectory="PreserveNewest" Link="MelonLoader/Documentation/%(Filename)%(Extension)" />
+        <None Include="$(SolutionDir)/MelonLoader.Integrations/README.md" CopyToOutputDirectory="PreserveNewest" Link="MelonLoader/Documentation/OptionalIntegrations.md" />
+        <!-- A bootstrap-only restore need not have HarmonyX. The SDK package requires its license. -->
+        <None Include="$(NuGetPackageRoot)/harmonyx/$(HarmonyXVersion)/LICENSE"
+              Condition="Exists('$(NuGetPackageRoot)/harmonyx/$(HarmonyXVersion)/LICENSE')"
+              CopyToOutputDirectory="PreserveNewest" Link="MelonLoader/Documentation/HarmonyX-LICENSE.txt" />
     </ItemGroup>
 
     <ItemGroup>

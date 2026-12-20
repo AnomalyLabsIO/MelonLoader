@@ -68,6 +68,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UnityEngine.Il2CppImageConv
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PortablePdbToMdb", "PortablePdbToMdb\PortablePdbToMdb.csproj", "{90832409-6D54-445D-9310-DCE81F0BB991}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MelonLoader.Integrations", "MelonLoader.Integrations\MelonLoader.Integrations.csproj", "{02011FCE-B437-48F2-AF37-81616ED8B9AE}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x86 = Debug|x86
@@ -252,6 +254,18 @@ Global
 		{90832409-6D54-445D-9310-DCE81F0BB991}.Release|arm64.Build.0 = Release|arm64
 		{90832409-6D54-445D-9310-DCE81F0BB991}.Debug|x64.Build.0 = Debug|x64
 		{90832409-6D54-445D-9310-DCE81F0BB991}.Debug|arm64.Build.0 = Debug|arm64
+		{02011FCE-B437-48F2-AF37-81616ED8B9AE}.Debug|x86.ActiveCfg = Debug|x86
+		{02011FCE-B437-48F2-AF37-81616ED8B9AE}.Debug|x86.Build.0 = Debug|x86
+		{02011FCE-B437-48F2-AF37-81616ED8B9AE}.Debug|x64.ActiveCfg = Debug|x64
+		{02011FCE-B437-48F2-AF37-81616ED8B9AE}.Debug|x64.Build.0 = Debug|x64
+		{02011FCE-B437-48F2-AF37-81616ED8B9AE}.Debug|arm64.ActiveCfg = Debug|arm64
+		{02011FCE-B437-48F2-AF37-81616ED8B9AE}.Debug|arm64.Build.0 = Debug|arm64
+		{02011FCE-B437-48F2-AF37-81616ED8B9AE}.Release|x86.ActiveCfg = Release|x86
+		{02011FCE-B437-48F2-AF37-81616ED8B9AE}.Release|x86.Build.0 = Release|x86
+		{02011FCE-B437-48F2-AF37-81616ED8B9AE}.Release|x64.ActiveCfg = Release|x64
+		{02011FCE-B437-48F2-AF37-81616ED8B9AE}.Release|x64.Build.0 = Release|x64
+		{02011FCE-B437-48F2-AF37-81616ED8B9AE}.Release|arm64.ActiveCfg = Release|arm64
+		{02011FCE-B437-48F2-AF37-81616ED8B9AE}.Release|arm64.Build.0 = Release|arm64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

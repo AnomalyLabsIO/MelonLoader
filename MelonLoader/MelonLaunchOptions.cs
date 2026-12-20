@@ -8,6 +8,10 @@ namespace MelonLoader
         private static Dictionary<string, Action> WithoutArg = new Dictionary<string, Action>();
         private static Dictionary<string, Action<string>> WithArg = new Dictionary<string, Action<string>>();
         private static string[] _cmd;
+#if NET6_0_OR_GREATER
+        internal static bool DisableIntegrations { get; private set; }
+        internal static readonly HashSet<string> DisabledIntegrations = new(StringComparer.OrdinalIgnoreCase);
+#endif
 
          /// <summary>
          /// Dictionary of all Arguments with value (if found) that were not used by MelonLoader
@@ -33,6 +37,10 @@ namespace MelonLoader
 
         internal static void Load()
         {
+#if NET6_0_OR_GREATER
+            WithoutArg["melonloader.nointegrations"] = () => DisableIntegrations = true;
+            WithArg["melonloader.disableintegration"] = id => DisabledIntegrations.Add(id);
+#endif
             string[] args = CommandLineArgs;
             int maxLen = args.Length;
             for (int i = 1; i < maxLen; i++)

@@ -163,6 +163,9 @@ namespace MelonLoader
         #region Instance
 
         private bool melonsLoaded;
+#if NET6_0_OR_GREATER
+        private bool _unregistering;
+#endif
 
         private readonly List<MelonBase> loadedMelons = new();
         private readonly List<RottenMelon> rottenMelons = new();
@@ -202,10 +205,22 @@ namespace MelonLoader
         /// </summary>
         public void UnregisterMelons(string reason = null, bool silent = false)
         {
-            foreach (var m in loadedMelons)
-                m.UnregisterInstance(reason, silent);
+#if NET6_0_OR_GREATER
+            // Cleanup may unregister another endpoint in this same assembly.
+            if (_unregistering)
+                return;
+            _unregistering = true;
+            try
+            {
+#endif
+                foreach (var m in loadedMelons)
+                    m.UnregisterInstance(reason, silent);
 
-            OnUnregister.Invoke();
+                OnUnregister.Invoke();
+#if NET6_0_OR_GREATER
+            }
+            finally { _unregistering = false; }
+#endif
         }
 
         private void OnApplicationQuit()

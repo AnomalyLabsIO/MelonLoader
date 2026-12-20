@@ -1,4 +1,4 @@
-"""Publish only the verified Windows bundle built by this workflow."""
+"""Publish the verified Windows runtime and matching integration SDK together."""
 import hashlib
 import json
 import os
@@ -34,8 +34,7 @@ def lookup(path):
         return None
 
 
-def publish():
-    package = Path("Output/MelonLoader.win-x64.zip")
+def verify(package):
     checksum = package.with_suffix(".zip.sha256")
     digest = hashlib.sha256(package.read_bytes()).hexdigest()
     if checksum.read_text().strip() != f"{digest.upper()}  {package.name}":
@@ -43,6 +42,14 @@ def publish():
     with ZipFile(package) as archive:
         if archive.comment.decode() != SHA or archive.testzip() is not None:
             raise ValueError("Corrupt bundle or unexpected source commit")
+    return digest
+
+
+def publish():
+    packages = (Path("Output/MelonLoader.win-x64.zip"), Path("Output/MelonLoader.Integrations.zip"))
+    digests = {package.name: verify(package) for package in packages}
+    files = [file for package in packages for file in (package, package.with_suffix(".zip.sha256"))]
+    names = [file.name for file in files]
 
     # A rerun of an older build must never replace a newer bundle.
     if api("GET", "git/ref/heads/Standalone")["object"]["sha"] != SHA:
@@ -66,8 +73,8 @@ def publish():
     old_sha = None
     renamed = []
     try:
-        # Upload and verify both candidates before touching the live filenames.
-        for file in (package, checksum):
+        # Verify every upload before touching the live filenames.
+        for file in files:
             pending = "pending-" + file.name
             if pending in assets:
                 api("DELETE", f"releases/assets/{assets[pending]}")
@@ -77,7 +84,7 @@ def publish():
                 raise ValueError(f"Upload digest mismatch for {file.name}")
             assets[pending] = asset["id"]
 
-        for name in (package.name, checksum.name):
+        for name in names:
             backup = "previous-" + name
             if name in assets and backup in assets:
                 api("DELETE", f"releases/assets/{assets[backup]}")
@@ -92,7 +99,9 @@ def publish():
             api("PATCH", ref, {"sha": SHA, "force": True})
             old_sha = tag["object"]["sha"]
         date = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-        notes = f"Standalone [{SHA}](https://github.com/{REPO}/commit/{SHA}) built {date}.\n\nSHA-256 `{digest}`"
+        notes = f"Standalone [{SHA}](https://github.com/{REPO}/commit/{SHA}) built {date}.\n\n"
+        notes += "Use the win-x64 archive for the game. The Integrations SDK is optional for mod authors.\n\n"
+        notes += "\n".join(f"- {name} SHA-256 `{digest}`" for name, digest in digests.items())
         api("PATCH", url, {"draft": False, "prerelease": True, "make_latest": "false",
                            "target_commitish": SHA, "body": notes})
     except Exception:
@@ -109,7 +118,7 @@ def publish():
         raise
 
     for asset_url, original in renamed:
-        if original in (package.name, checksum.name):
+        if original in names:
             try:
                 api("DELETE", asset_url)
             except URLError as error:

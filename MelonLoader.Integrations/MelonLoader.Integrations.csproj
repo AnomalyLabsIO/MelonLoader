@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Runs in the SDK, independent of the architecture and runtime of the game. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier />
+    <RuntimeIdentifiers />
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <OutputPath>$(MLOutDir)/MelonLoader/build/</OutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Use SemVersion's portable implementation without legacy serialization. -->
+    <DefineConstants>$(DefineConstants);NETSTANDARD</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../MelonLoader/Melons/IntegrationModule.cs" Link="IntegrationModule.cs" />
+    <Compile Include="../MelonLoader/Semver/*.cs" Link="Semver/%(Filename)%(Extension)" />
+    <Reference Include="$(MSBuildBinPath)/Microsoft.Build.Framework.dll" Private="false" />
+    <Reference Include="$(MSBuildBinPath)/Microsoft.Build.Utilities.Core.dll" Private="false" />
+    <Reference Include="$(MSBuildBinPath)/Roslyn/bincore/Microsoft.CodeAnalysis.dll" Private="false" />
+    <Reference Include="$(MSBuildBinPath)/Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll" Private="false" />
+    <None Update="MelonLoader.Integrations.targets" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

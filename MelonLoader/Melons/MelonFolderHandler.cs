@@ -12,6 +12,9 @@ public static class MelonFolderHandler
     private static List<string> _userLibDirs = [];
     private static List<string> _pluginDirs = [];
     private static List<string> _modDirs = [];
+#if NET6_0_OR_GREATER
+    internal static IReadOnlyList<string> ModDirectories => _modDirs;
+#endif
     private static List<string> _fullPathExclusions = [];
 
     public enum eNameExclusionType

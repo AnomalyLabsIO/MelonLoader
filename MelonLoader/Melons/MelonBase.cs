@@ -191,6 +191,11 @@ namespace MelonLoader
         /// </summary>
         public bool Registered { get; private set; }
 
+#if NET6_0_OR_GREATER
+        internal int RegistrationVersion { get; private set; }
+        private bool _initializationPending;
+#endif
+
         /// <summary>
         /// Name of the current Melon Type.
         /// </summary>
@@ -434,15 +439,20 @@ namespace MelonLoader
 
             _registeredMelons.Add(this);
 
+#if NET6_0_OR_GREATER
+            var registration = RegistrationVersion;
+#endif
             PrintLoadInfo();
 
             OnRegister.Invoke();
             OnMelonRegistered.Invoke(this);
 
-            if (MelonEvents.OnApplicationStart.Disposed)
-                LoaderInitialized();
-            else
-                MelonEvents.OnApplicationStart.Subscribe(LoaderInitialized, Priority, true);
+#if NET6_0_OR_GREATER
+            if (!Registered || registration != RegistrationVersion)
+                return true;
+            if (this is not MelonMod mod || !MelonStartup.DeferInitialization(mod))
+#endif
+                ScheduleInitialization();
 
             if (MelonEvents.OnApplicationLateStart.Disposed)
                 OnLateInitializeMelon();
@@ -450,6 +460,17 @@ namespace MelonLoader
                 MelonEvents.OnApplicationLateStart.Subscribe(OnLateInitializeMelon, Priority, true);
 
             return true;
+        }
+
+        internal void ScheduleInitialization()
+        {
+#if NET6_0_OR_GREATER
+            _initializationPending = true;
+#endif
+            if (MelonEvents.OnApplicationStart.Disposed)
+                LoaderInitialized();
+            else
+                MelonEvents.OnApplicationStart.Subscribe(LoaderInitialized, Priority, true);
         }
 
         internal void HarmonyInit()
@@ -480,9 +501,20 @@ namespace MelonLoader
 
         private void LoaderInitialized()
         {
+#if NET6_0_OR_GREATER
+            // A captured event subscriber can outlive its registration.
+            if (!_initializationPending)
+                return;
+            _initializationPending = false;
+            var registration = RegistrationVersion;
+#endif
             try
             {
                 OnInitializeMelon();
+#if NET6_0_OR_GREATER
+                if (this is MelonMod mod && Registered && registration == RegistrationVersion)
+                    MelonStartup.Initialized(mod);
+#endif
             }
             catch (Exception ex)
             {
@@ -566,6 +598,12 @@ namespace MelonLoader
             if (!Registered)
                 return;
 
+#if NET6_0_OR_GREATER
+            _initializationPending = false;
+            RegistrationVersion++;
+            if (this is MelonMod mod)
+                IntegrationLoader.Disconnect(mod);
+#endif
             try
             {
                 OnDeinitializeMelon();

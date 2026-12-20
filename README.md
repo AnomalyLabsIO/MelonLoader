@@ -86,7 +86,7 @@ On Linux and macOS, follow the installer guides below. For this fork's Windows p
 
 1. Close the game and check the [runtime requirements](#requirements).
 2. Use a game executable that implements the [Windows Bootstrap entry point](#windows-bootstrap). If replacing the game's original EXE, keep a backup of that version.
-3. Extract the `MelonLoader` folder from this fork's [Windows x64 prerelease](https://github.com/AnomalyLabsIO/MelonLoader/releases/tag/standalone-latest) beside the x64 EXE. The DLL should be at `MelonLoader\net6\MelonLoader.Bootstrap.dll` relative to the EXE.
+3. Download `MelonLoader.win-x64.zip` from the [Windows x64 prerelease](https://github.com/AnomalyLabsIO/MelonLoader/releases/tag/standalone-latest). Extract its `MelonLoader` folder beside the x64 EXE. The DLL should be at `MelonLoader\net6\MelonLoader.Bootstrap.dll` relative to the EXE.
 
 To update, close the game and replace the package files with those from the new version. To uninstall, close the game, restore the original EXE if you replaced it, and remove the files listed in the installed package. Preserve your `Mods`, `Plugins`, `UserLibs`, `UserData`, and any logs you want to keep.
 
@@ -182,6 +182,8 @@ enable_cpp2il_native_method_detector = false
 | --melonloader.maxlogs | Max Log Files [ Default: 10 ] [ NoCap: 0 ] |
 | --melonloader.loadmodeplugins | Load Mode for Plugins [ Default: 0 ] |
 | --melonloader.loadmodemods | Load Mode for Mods [ Default: 0 ] |
+| `--melonloader.nointegrations` | Skip optional integrations on .NET 6. Mods still receive their normal callbacks and any opt-in post initialization. |
+| `--melonloader.disableintegration=Compass.TrailMap.integration` | Disable a specific integration on .NET 6. Repeat the option for additional IDs. |
 | --melonloader.basedir | Uses an existing directory as the root for the loader payload, configuration and mods. The Windows EXE still loads the Bootstrap DLL relative to the EXE. |
 | --melonloader.disablestartscreen | Disable the Start Screen |
 
@@ -212,14 +214,17 @@ enable_cpp2il_native_method_detector = false
 
 Run `./package.ps1` from PowerShell 7 on Windows with the .NET 10 SDK and
 Visual Studio C++ x64 build tools. It builds the full Windows x64 loader in a
-fresh directory and writes `Output/MelonLoader.win-x64.zip` and its `.sha256`
-checksum. The archive contains the `MelonLoader/` folder for both Mono and
-IL2CPP games.
+fresh directory and writes two archives under `Output/`, each with a `.sha256` checksum.
 
-Each push to `Standalone` builds the bundle. A successful build at the branch
-tip updates the `standalone-latest` prerelease, tag, ZIP and checksum. The
-release notes and ZIP comment identify the source commit. Pull requests only
-build and verify the package.
+- `MelonLoader.win-x64.zip` contains the runtime for both Mono and IL2CPP games.
+- `MelonLoader.Integrations.zip` is an optional SDK for .NET 6 mod authors.
+  Extract it in a development folder and follow the [integration guide](MelonLoader.Integrations/README.md).
+  Both archives include the guide at `MelonLoader/Documentation/OptionalIntegrations.md`.
+
+Each push to `Standalone` builds both packages. A successful build at the branch
+tip updates the `standalone-latest` prerelease, tag, archives and checksums. The
+release notes and ZIP comments identify the source commit. Pull requests only
+build and verify the packages.
 
 The publishing job needs a mutable release and permission to update the tag.
 When the target changes workflows relative to the default branch, [GitHub

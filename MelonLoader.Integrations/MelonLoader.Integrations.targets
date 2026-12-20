@@ -1,0 +1,54 @@
+<Project>
+  <PropertyGroup>
+    <MelonIntegrationPackaging Condition="'$(MelonIntegrationPackaging)' == ''">Embedded</MelonIntegrationPackaging>
+  </PropertyGroup>
+  <UsingTask TaskName="MelonLoader.Build.PackIntegrations" AssemblyFile="$(MSBuildThisFileDirectory)MelonLoader.Integrations.dll" />
+  <UsingTask TaskName="MelonLoader.Build.VerifyIntegrations" AssemblyFile="$(MSBuildThisFileDirectory)MelonLoader.Integrations.dll" />
+
+  <Target Name="PackMelonIntegrations" BeforeTargets="CoreCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true'">
+    <Error Condition="'$(MSBuildRuntimeType)' != 'Core' or '$(NETCoreSdkVersion)' == '' or $([MSBuild]::VersionLessThan('$(NETCoreSdkVersion)', '10.0.100'))"
+           Text="Build MelonLoader integrations with dotnet build and the .NET 10 SDK or later." />
+    <Error Condition="'$(MelonIntegrationPackaging)' != 'Embedded' and '$(MelonIntegrationPackaging)' != 'Separate' and '$(MelonIntegrationPackaging)' != 'Disabled'"
+           Text="MelonIntegrationPackaging must be Embedded, Separate or Disabled." />
+    <PackIntegrations Owner="$(AssemblyName)" Packaging="$(MelonIntegrationPackaging)"
+                      OutputDir="$(IntermediateOutputPath)integrations" Sources="@(Compile)"
+                      References="@(ReferencePathWithRefAssemblies)" CopyLocal="@(ReferenceCopyLocalPaths)"
+                      Defines="$(DefineConstants)" Language="$(LangVersion)" Nullable="$(Nullable)"
+                      CheckOverflow="$(CheckForOverflowUnderflow)" Optimize="$(Optimize)"
+                      AllowUnsafe="$(AllowUnsafeBlocks)" KeyFile="$(KeyOriginatorFile)">
+      <Output TaskParameter="SeparateSources" ItemName="_MelonIntegrationSources" />
+      <Output TaskParameter="OptionalReferences" ItemName="_MelonIntegrationReferences" />
+      <Output TaskParameter="Payloads" ItemName="_MelonIntegrationPayloads" />
+      <Output TaskParameter="Targets" ItemName="MelonIntegrationTarget" />
+      <Output TaskParameter="Stamp" PropertyName="_MelonIntegrationStamp" />
+    </PackIntegrations>
+    <ItemGroup>
+      <Compile Remove="@(_MelonIntegrationSources)" />
+      <ReferencePathWithRefAssemblies Remove="@(_MelonIntegrationReferences)" />
+      <ReferencePath Remove="@(_MelonIntegrationReferences)" />
+      <!-- CoreCompile has already transformed normal EmbeddedResource items by this point. -->
+      <_MelonIntegrationResources Include="@(_MelonIntegrationPayloads)" Condition="'$(MelonIntegrationPackaging)' == 'Embedded'" />
+      <_CoreCompileResourceInputs Include="@(_MelonIntegrationResources)" />
+      <CustomAdditionalCompileInputs Include="$(_MelonIntegrationStamp)" />
+      <FileWrites Include="$(_MelonIntegrationStamp);@(_MelonIntegrationPayloads)" />
+      <_MissingMelonIntegration Include="@(MelonIntegrationRequired)" />
+      <_MissingMelonIntegration Remove="@(MelonIntegrationTarget)" Condition="'$(MelonIntegrationPackaging)' != 'Disabled'" />
+    </ItemGroup>
+    <Error Condition="'@(_MissingMelonIntegration)' != ''" Text="Missing required integration for @(_MissingMelonIntegration)." />
+  </Target>
+
+  <Target Name="VerifyMelonIntegrations" AfterTargets="CoreCompile" Condition="'$(_MelonIntegrationStamp)' != ''">
+    <VerifyIntegrations Assembly="@(IntermediateAssembly)" Owner="$(AssemblyName)" Targets="@(MelonIntegrationTarget)"
+                        Resources="@(_MelonIntegrationResources)" />
+    <Copy SourceFiles="@(_MelonIntegrationPayloads)" DestinationFolder="$(TargetDir)"
+          Condition="'$(MelonIntegrationPackaging)' == 'Separate'">
+      <Output TaskParameter="CopiedFiles" ItemName="_MelonIntegrationCopies" />
+    </Copy>
+    <ItemGroup>
+      <!-- Let the SDK's incremental clean remove only files produced by this project. -->
+      <FileWrites Include="@(_MelonIntegrationCopies)" />
+      <MelonIntegrationFiles Include="$(TargetPath);@(_MelonIntegrationCopies)" />
+    </ItemGroup>
+  </Target>
+</Project>
