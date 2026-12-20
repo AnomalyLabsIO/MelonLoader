@@ -10,20 +10,22 @@ static Owner *assemblies[] = { NULL, &other, &target };
 static int trace, initialized;
 
 enum { LAZY, WARM, EMPTY, MISSING, WRONG_ELEMENT, GETTER_ERROR, STRING_ERROR, IGNORED_WRITE, DUPLICATE, WARM_APPEND, WRONG_GETTER,
-       DIRECT, DIRECT_WARM, DIRECT_LITERAL, DIRECT_IGNORED };
+       BOTH, READ_ONLY_CACHE, DIRECT, DIRECT_WARM, DIRECT_LITERAL, DIRECT_IGNORED };
 typedef struct { unsigned length; wchar_t *items[3]; } Array;
 static Owner startup, second, element;
+static Field legacy = { 0x36, 0x1d };
 static wchar_t steam[] = L"-steam", prefix[] = L"-noauth-extra", noauth[] = L"-noauth";
 static Array original, replacement, *cache;
-static int mode, args_initialized, reads, writes, allocations, handles, invalid;
+static int mode, cache_probed, args_initialized, reads, writes, allocations, handles, invalid;
 static unsigned barriers;
 
 API void configure_args(int scenario)
 {
     mode = scenario;
-    args_initialized = reads = writes = allocations = handles = invalid = 0;
+    cache_probed = args_initialized = reads = writes = allocations = handles = invalid = 0;
     barriers = 0;
     startup.field.flags = mode == DIRECT_LITERAL ? 0x56 : mode >= DIRECT ? 0x36 : 0x11;
+    if (mode == READ_ONLY_CACHE) startup.field.flags |= 0x20;
     startup.field.type = 0x1d; // SZARRAY
     second = startup;
     element.field.type = mode == WRONG_ELEMENT ? 8 : 0x0e;
@@ -38,7 +40,8 @@ API int args_ok(void)
 {
     if (invalid || handles)
         return 0;
-    if (!initialized || mode == MISSING || mode == WRONG_ELEMENT || mode == DUPLICATE || mode == WRONG_GETTER || mode == DIRECT_LITERAL)
+    if (!initialized || mode == MISSING || mode == WRONG_ELEMENT || mode == DUPLICATE ||
+        mode == WRONG_GETTER || mode == READ_ONLY_CACHE || mode == DIRECT_LITERAL)
         return !reads && !writes && !allocations;
     if (mode == WARM || mode == GETTER_ERROR || mode == DIRECT_WARM)
         return reads == 1 && !writes && !allocations;
@@ -81,12 +84,22 @@ API Owner *il2cpp_class_from_name(Owner *image, const char *ns, const char *name
 API Field *il2cpp_class_get_field_from_name(Owner *owner, const char *name)
 {
     if (owner == &startup || owner == &second)
-        return mode != MISSING && !strcmp(name, mode >= DIRECT ? "Args" : "_argsCache") ? &owner->field : NULL;
+    {
+        if (!strcmp(name, "_argsCache"))
+        {
+            cache_probed = 1;
+            return mode != MISSING && mode < DIRECT ? &owner->field : NULL;
+        }
+        if (strcmp(name, "Args")) return NULL;
+        if (!cache_probed || (mode != MISSING && mode < DIRECT)) invalid = 1;
+        if (mode == BOTH || mode == READ_ONLY_CACHE) return &legacy;
+        return mode >= DIRECT ? &owner->field : NULL;
+    }
     return !strcmp(name, "Modded") ? &owner->field : NULL;
 }
 API Owner *il2cpp_field_get_parent(Field *field)
 {
-    if (field == &startup.field) return &startup;
+    if (field == &startup.field || field == &legacy) return &startup;
     if (field == &second.field) return &second;
     return field == &target.field && !target.inherited ? &target : &other;
 }

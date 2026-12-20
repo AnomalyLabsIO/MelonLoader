@@ -23,18 +23,21 @@ Console.WriteLine("PASS compatibility layer defers startup work until its runtim
 
 const FieldAttributes writable = FieldAttributes.Public | FieldAttributes.Static;
 void Check(string name, bool success = false, FieldAttributes flags = writable,
-    int type = 2, int inherited = 0, int duplicate = 0, int ready = 1, ArgsCase argsCase = ArgsCase.Lazy)
+    int type = 2, int inherited = 0, int duplicate = 0, int ready = 1, ArgsCase argsCase = ArgsCase.Lazy,
+    string gameVersion = "15.0.0")
 {
     Configure(flags, type, inherited, duplicate, ready);
-    MelonLoader.InternalUtils.UnityInformationHandler.GameVersion =
-        argsCase >= ArgsCase.Direct ? "14.2.9" : "15.0.0";
+    MelonLoader.InternalUtils.UnityInformationHandler.GameVersion = gameVersion;
     ConfigureArgs(argsCase);
     var results = module.LoggerInstance.Results;
     results.Clear();
     MelonEvents.OnPreInitialization.Callback();
     bool offline = ready != 0 && argsCase is ArgsCase.Lazy or ArgsCase.Warm or ArgsCase.Empty or ArgsCase.WarmAppend
-        or ArgsCase.Direct or ArgsCase.DirectWarm;
-    if (Calls() != (success ? 1231 : 11) || !results.SequenceEqual(new[] { success, offline }) || ArgsOk() == 0)
+        or ArgsCase.Both or ArgsCase.Direct or ArgsCase.DirectWarm;
+    int expectedCalls = success ? 1231 : 11;
+    if (ready != 0 && (argsCase == ArgsCase.Missing || argsCase >= ArgsCase.Direct))
+        expectedCalls = expectedCalls * 10 + 1; // Second lookup for the legacy Args field.
+    if (Calls() != expectedCalls || !results.SequenceEqual(new[] { success, offline }) || ArgsOk() == 0)
         throw new Exception($"{name} failed with call sequence {Calls()}, results [{string.Join(", ", results)}], args_ok {ArgsOk()}");
     Console.WriteLine($"PASS {name}");
 }
@@ -50,27 +53,32 @@ Check("uninitialized runtime", ready: 0);
 Check("preserve existing -noauth in System.StartupArgs", success: true, argsCase: ArgsCase.Warm);
 Check("append to a populated System.StartupArgs cache", success: true, argsCase: ArgsCase.WarmAppend);
 Check("append to an empty cache", success: true, argsCase: ArgsCase.Empty);
-Check("missing _argsCache", success: true, argsCase: ArgsCase.Missing);
+Check("missing both _argsCache and Args", success: true, argsCase: ArgsCase.Missing);
 Check("non-string array", success: true, argsCase: ArgsCase.WrongElement);
 Check("incompatible Args getter return type", success: true, argsCase: ArgsCase.WrongGetter);
 Check("Args getter exception", success: true, argsCase: ArgsCase.GetterError);
 Check("release the array handle when string allocation fails", success: true, argsCase: ArgsCase.StringError);
 Check("detect a write ignored by the Args getter", success: true, argsCase: ArgsCase.IgnoredWrite);
 Check("ambiguous _argsCache declarations", success: true, argsCase: ArgsCase.Duplicate);
-Check("14.2.9 initializes and reads the static Args field", success: true, argsCase: ArgsCase.Direct);
-Check("14.2.9 preserves existing offline argument", success: true, argsCase: ArgsCase.DirectWarm);
-Check("14.2.9 rejects a literal Args field", success: true, argsCase: ArgsCase.DirectLiteral);
-Check("14.2.9 detects an ignored Args write", success: true, argsCase: ArgsCase.DirectIgnored);
+Check("prefer _argsCache when both fields exist", success: true, argsCase: ArgsCase.Both);
+Check("reject a read-only _argsCache without trying Args", success: true, argsCase: ArgsCase.ReadOnlyCache);
+Check("14.2.9 uses the cache when present", success: true, gameVersion: "14.2.9");
+Check("14.2.7 falls back to the static Args field", success: true, argsCase: ArgsCase.Direct, gameVersion: "14.2.7");
+Check("unknown version falls back to Args", success: true, argsCase: ArgsCase.Direct, gameVersion: "UNKNOWN");
+Check("14.2.9 initializes and reads the static Args field", success: true, argsCase: ArgsCase.Direct, gameVersion: "14.2.9");
+Check("14.2.9 preserves existing offline argument", success: true, argsCase: ArgsCase.DirectWarm, gameVersion: "14.2.9");
+Check("14.2.9 rejects a literal Args field", success: true, argsCase: ArgsCase.DirectLiteral, gameVersion: "14.2.9");
+Check("14.2.9 detects an ignored Args write", success: true, argsCase: ArgsCase.DirectIgnored, gameVersion: "14.2.9");
 
 enum ArgsCase { Lazy, Warm, Empty, Missing, WrongElement, GetterError, StringError, IgnoredWrite, Duplicate, WarmAppend,
-    WrongGetter, Direct, DirectWarm, DirectLiteral, DirectIgnored }
+    WrongGetter, Both, ReadOnlyCache, Direct, DirectWarm, DirectLiteral, DirectIgnored }
 
 namespace MelonLoader.InternalUtils
 {
     internal static class UnityInformationHandler
     {
         public static string GameVersion;
-        public static string EngineVersion => GameVersion == "14.2.9" ? "6000.0.43f1" : "6000.4.11f1";
+        public static string EngineVersion => GameVersion is "14.2.7" or "14.2.9" ? "6000.0.43f1" : "6000.4.11f1";
     }
 }
 

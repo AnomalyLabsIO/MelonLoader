@@ -386,3 +386,6 @@ x64
 *.o
 *.obj
 *.kate-swp
+
+# TayTay
+local-docs/

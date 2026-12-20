@@ -30,7 +30,8 @@ internal sealed class ScpslModule : MelonModule
     {
         try
         {
-            nint field = FindStaticField("CustomNetworkManager", "Modded", BooleanType, false, "");
+            nint field = FindStaticField("CustomNetworkManager", "Modded", BooleanType, false, "")
+                ?? throw new MissingFieldException("CustomNetworkManager", "Modded");
             // Run the static initializer first so it cannot reset the declaration.
             il2cpp_runtime_class_init(il2cpp_field_get_parent(field));
             byte enabled = 1;
@@ -47,18 +48,18 @@ internal sealed class ScpslModule : MelonModule
     {
         try
         {
-            // 14.2.9 initializes the public Args field once in its static constructor.
-            // 15.0 exposes a property whose getter populates the private cache.
-            bool direct = Is1429;
-            nint field = FindStaticField("StartupArgs", direct ? "Args" : "_argsCache", SzArrayType, direct, "", "System");
+            // Older builds initialize a readonly Args field instead of a lazy property cache.
+            nint? cache = FindStaticField("StartupArgs", "_argsCache", SzArrayType, false, "", "System");
+            nint field = cache ?? FindStaticField("StartupArgs", "Args", SzArrayType, true, "", "System")
+                ?? throw new MissingFieldException("Neither StartupArgs._argsCache nor StartupArgs.Args was found.");
             nint type = il2cpp_field_get_type(field);
             nint element = il2cpp_type_get_class_or_element_class(type);
             if (element == 0 || il2cpp_type_get_type(il2cpp_class_get_type(element)) != StringType)
                 throw new InvalidOperationException("StartupArgs must contain a string array.");
 
             nint owner = il2cpp_field_get_parent(field);
-            nint getter = direct ? 0 : il2cpp_class_get_method_from_name(owner, "get_Args", 0);
-            if (!direct && (getter == 0 || il2cpp_method_is_instance(getter) != 0 ||
+            nint getter = cache.HasValue ? il2cpp_class_get_method_from_name(owner, "get_Args", 0) : 0;
+            if (cache.HasValue && (getter == 0 || il2cpp_method_is_instance(getter) != 0 ||
                 il2cpp_type_equals(il2cpp_method_get_return_type(getter), type) == 0))
                 throw new MissingMethodException("StartupArgs", "get_Args");
 
@@ -128,7 +129,7 @@ internal sealed class ScpslModule : MelonModule
 
     // Pre-initialization runs after il2cpp_init but before interop assembly generation.
     // The declaring assembly has changed between releases. Resolve by class and field.
-    private static unsafe nint FindStaticField(string className, string fieldName, int expectedType, bool initOnly, params string[] namespaces)
+    private static unsafe nint? FindStaticField(string className, string fieldName, int expectedType, bool initOnly, params string[] namespaces)
     {
         nint domain = il2cpp_domain_get();
         if (domain == 0)
@@ -136,7 +137,8 @@ internal sealed class ScpslModule : MelonModule
 
         const FieldAttributes mask = FieldAttributes.Static | FieldAttributes.Literal | FieldAttributes.InitOnly;
         var flags = initOnly ? FieldAttributes.Static | FieldAttributes.InitOnly : FieldAttributes.Static;
-        nint match = 0;
+        nint? match = null;
+        bool found = false;
         nint* assemblies = il2cpp_domain_get_assemblies(domain, out nuint count);
         for (nuint i = 0; assemblies != null && i < count; i++)
         {
@@ -149,18 +151,23 @@ internal sealed class ScpslModule : MelonModule
                 if (owner == 0)
                     continue;
                 nint field = il2cpp_class_get_field_from_name(owner, fieldName);
-                if (field == 0 || il2cpp_field_get_parent(field) != owner || (il2cpp_field_get_flags(field) & mask) != flags)
+                if (field == 0)
+                    continue;
+                found = true;
+                if (il2cpp_field_get_parent(field) != owner || (il2cpp_field_get_flags(field) & mask) != flags)
                     continue;
                 nint type = il2cpp_field_get_type(field);
                 if (type == 0 || il2cpp_type_get_type(type) != expectedType)
                     continue;
-                if (match != 0 && match != field)
+                if (match.HasValue && match != field)
                     throw new AmbiguousMatchException($"Multiple static {className}.{fieldName} fields found.");
                 match = field;
             }
         }
 
-        return match != 0 ? match : throw new MissingFieldException(className, fieldName);
+        if (found && !match.HasValue)
+            throw new InvalidOperationException($"Incompatible field {className}.{fieldName}.");
+        return match;
     }
 
     private const string Library = "GameAssembly.dll";
