@@ -13,8 +13,8 @@ internal sealed class ScpslMetadata
 {
     private readonly string _path;
     private readonly byte[] _hash;
-    private readonly int _version;
     private readonly string _unityVersion;
+    internal int ParserVersion { get; }
     internal string Identity { get; }
 
     internal static ScpslMetadata Read(string executableName, string dataDirectory, string unityVersion)
@@ -43,7 +43,7 @@ internal sealed class ScpslMetadata
         using var sha = SHA256.Create();
         _path = path;
         _hash = sha.ComputeHash(source);
-        _version = version;
+        ParserVersion = version;
         _unityVersion = unityVersion;
         Identity = $"{version}:{unityVersion}:{Convert.ToHexString(_hash)}";
     }
@@ -69,7 +69,7 @@ internal sealed class ScpslMetadata
                     throw new IOException($"Metadata changed during generation: {_path}");
                 copy.Position = 4;
                 using var header = new BinaryWriter(copy);
-                header.Write(_version);
+                header.Write(ParserVersion);
             }
             return execute([
                 "--force-binary-path", $"\"{binaryPath}\"",

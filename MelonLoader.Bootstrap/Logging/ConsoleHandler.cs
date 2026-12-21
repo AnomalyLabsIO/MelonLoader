@@ -69,12 +69,9 @@ internal static class ConsoleHandler
             ("fclose", Marshal.GetFunctionPointerForDelegate(HookFCloseDelegate))
         ]);
 #elif WINDOWS
-        if (!IsValidHandle(OutputHandle) && !IsValidHandle(ErrorHandle))
-            return;
-
         PltHook.InstallHooks(
         [
-            ("CloseHandle", WindowsNative.GetConsoleCloseGuard(OutputHandle, ErrorHandle)),
+            ("CloseHandle", WindowsNative.GetCloseHandleHook(OutputHandle, ErrorHandle))
         ]);
 #endif
     }

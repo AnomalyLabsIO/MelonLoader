@@ -78,7 +78,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator
             else if (!LoaderConfig.Current.UnityEngine.ForceOfflineGeneration)
                 RemoteAPI.Contact();
 
-            Cpp2IL cpp2IL_netcore = new Cpp2IL();
+            Cpp2IL cpp2IL_netcore = new Cpp2IL(metadata?.ParserVersion);
             if (metadata != null && cpp2IL_netcore.VersionSem < Cpp2IL.NetCoreMinVersion)
             {
                 Logger.Error($"SCP:SL parser metadata requires Cpp2IL {Cpp2IL.NetCoreMinVersion} or newer.");

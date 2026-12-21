@@ -13,20 +13,17 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
 
         internal static string _latestVersion = "2022.1.0-pre-release.21";
 
-        private static bool _shouldUseNightly = 
-#if ARM64
-            true;
-#else
-            false;
-#endif
-        
+        // Newest IL2CPP metadata version that the _latestVersion release can read.
+        private const int LatestReleaseMaxMetadataVersion = 106;
+
         private static string _nightlyVersion = "2022.1.0-pre-release.22";
-        private static string _nightlyRunId = "34694167702";
+        // Cpp2IL "development" CI run e57e5d5 (2026-11-28): reads metadata up to v108 (Unity 6000.6).
+        private static string _nightlyRunId = "46156842681";
 
         private static string ReleaseName =>
             MelonUtils.IsWindows ? "Windows" : MelonUtils.IsUnix ? "Linux" : "OSX";
 		
-        internal Cpp2IL()
+        internal Cpp2IL(int? parserVersion)
         {
             bool IsUsingNightly = false;
             Version = LoaderConfig.Current.UnityEngine.ForceIl2CppDumperVersion;
@@ -38,7 +35,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
 #endif
             if (string.IsNullOrEmpty(Version) || Version.Equals("0.0.0.0"))
             {
-                if (!_shouldUseNightly)
+                if (!ShouldUseNightly(parserVersion))
                     Version = _latestVersion;
                 else
                 {
@@ -102,6 +99,43 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
                     $"https://github.com/SamboyCoding/{Name}/releases/download/{Version}/{Name}-{Version}-{ReleaseName}";
                 if (MelonUtils.IsWindows)
                     URL += ".exe";
+            }
+        }
+
+        // Unity 6000.5+ ships IL2CPP metadata newer than the pinned Cpp2IL release understands
+        // ("Unsupported metadata version found! We support 23-106, got 108"). Such games need the nightly build.
+        private static bool ShouldUseNightly(int? parserVersion)
+        {
+#if ARM64
+            return true;
+#else
+            // SCP:SL passes a parser copy whose header can differ from the installed file.
+            int version = parserVersion ?? ReadMetadataVersion();
+            if (version <= LatestReleaseMaxMetadataVersion)
+                return false;
+
+            Core.Logger.Msg($"Il2Cpp metadata v{version} is newer than Cpp2IL {_latestVersion} supports (v{LatestReleaseMaxMetadataVersion}), using Cpp2IL nightly {_nightlyVersion} (run {_nightlyRunId})");
+            return true;
+#endif
+        }
+
+        private static int ReadMetadataVersion()
+        {
+            try
+            {
+                string metadataPath = Path.Combine(MelonEnvironment.Il2CppDataDirectory, "Metadata", "global-metadata.dat");
+                if (!File.Exists(metadataPath))
+                    return 0;
+
+                using var stream = File.OpenRead(metadataPath);
+                using var reader = new BinaryReader(stream);
+                if (stream.Length < 8 || reader.ReadUInt32() != 0xFAB11BAF)
+                    return 0; // Unknown or encrypted header: keep the default.
+                return reader.ReadInt32();
+            }
+            catch
+            {
+                return 0;
             }
         }
 

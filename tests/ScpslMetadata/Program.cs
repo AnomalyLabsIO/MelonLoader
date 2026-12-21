@@ -41,6 +41,8 @@ try
     Reject("wrong signature");
     File.WriteAllBytes(source, original);
     var input = Read();
+    Check(input.ParserVersion == 39 && BitConverter.ToInt32(original, 4) > 106,
+        "parser version stays 39 when the original header exceeds the nightly threshold");
     string temporary = null;
     bool Inspect(string[] arguments)
     {

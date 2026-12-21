@@ -41,7 +41,7 @@ $stage = New-Item -ItemType Directory -Path "$output\$([guid]::NewGuid().ToStrin
 Push-Location -LiteralPath $PSScriptRoot
 try {
     # Reused MSBuild workers can keep the PortablePdbToMdb task DLL locked between builds.
-    dotnet build MelonLoader.sln -c Release -p:Platform=x64 "-p:MLOutDir=$stage" --disable-build-servers --nologo -v:q
+    dotnet build MelonLoader.sln -c Release -p:Platform=x64 -p:NoDotnetDownload=true "-p:MLOutDir=$stage" --disable-build-servers --nologo -v:q
     if ($LASTEXITCODE) { throw "MelonLoader build failed with exit code $LASTEXITCODE" }
 
     $generator = 'Dependencies/Il2CppAssemblyGenerator/Il2CppAssemblyGenerator'

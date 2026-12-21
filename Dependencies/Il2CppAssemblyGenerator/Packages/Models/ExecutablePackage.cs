@@ -52,6 +52,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages.Models
                 processStartInfo.UseShellExecute = false;
                 processStartInfo.RedirectStandardOutput = true;
                 processStartInfo.RedirectStandardError = true;
+                // Cpp2IL waits for Enter after a fatal error. A closed input ends that wait.
                 processStartInfo.RedirectStandardInput = true;
                 processStartInfo.CreateNoWindow = true;
                 processStartInfo.WorkingDirectory = Path.GetDirectoryName(ExeFilePath)!;
@@ -75,7 +76,6 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages.Models
                 process.OutputDataReceived += OutputStream;
                 process.ErrorDataReceived += ErrorStream;
                 process.Start();
-                // Cpp2IL calls ReadLine after some fatal errors. A hidden child has no user input.
                 process.StandardInput.Close();
 
                 process.BeginOutputReadLine();

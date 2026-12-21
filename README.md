@@ -59,11 +59,33 @@ Use it to help Develop and Debug MelonLoader, Plugins, and Mods.
 
 ---
 
+## UPSTREAM PLATFORM COMPATIBILITY:
+
+✅ Compatible · ❌ Incompatible · 🚧 Work in progress
+
+This fork publishes the Windows x64 standalone package.
+
+| | x86 | x64 | ARM64 |
+| - | - | - | - |
+| Windows | <span title="COMPATIBLE">✅</span> | <span title="COMPATIBLE">✅</span> | <span title="WORK IN PROGRESS">🚧</span> |
+| Linux | <span title="NOT COMPATIBLE">❌</span> | <span title="COMPATIBLE">✅</span> | <span title="WORK IN PROGRESS">🚧</span> |
+| MacOS | <span title="NOT COMPATIBLE">❌</span> | <span title="COMPATIBLE">✅</span> | <span title="WORK IN PROGRESS">🚧</span> |
+| Android | <span title="NOT COMPATIBLE">❌</span> | <span title="NOT COMPATIBLE">❌</span> | <span title="WORK IN PROGRESS">🚧</span> |
+| iOS | - | - | <span title="NOT COMPATIBLE">❌</span> |
+
+---
+
 ## REQUIREMENTS:
 
-### Il2Cpp Games:
-- [.NET 6.0 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/6.0#runtime-6.0.15)
-> On Windows, the .NET 6.0 Desktop Runtime will be installed automatically
+### [.NET 6.0 Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/6.0#runtime-6.0.15):
+- The Windows standalone package requires an installed .NET 6 runtime for IL2CPP games. For SCP:SL with ModLaunch, install the [Windows x64 .NET 6 Desktop Runtime 6.0.36](https://dotnet.microsoft.com/en-us/download/dotnet/6.0).
+- On other platforms if no runtime is found it will automatically download the portable runtime package.
+
+| | x86 | x64 | ARM64 |
+| - | - | - | - |
+| Windows | <a href="https://dotnet.microsoft.com/en-us/download/dotnet/thank-you/runtime-6.0.36-windows-x86-installer">💾</a> | <a href="https://dotnet.microsoft.com/en-us/download/dotnet/thank-you/runtime-6.0.36-windows-x64-installer">💾</a> | <a href="https://dotnet.microsoft.com/en-us/download/dotnet/thank-you/runtime-6.0.36-windows-arm64-installer">💾</a> |
+| Linux | - | <a href="https://learn.microsoft.com/dotnet/core/install/linux">💾</a> | <a href="https://learn.microsoft.com/dotnet/core/install/linux">💾</a> |
+| MacOS | - | <a href="https://dotnet.microsoft.com/en-us/download/dotnet/thank-you/runtime-6.0.36-macos-x64-installer">💾</a> | <a href="https://dotnet.microsoft.com/en-us/download/dotnet/thank-you/runtime-6.0.36-macos-arm64-installer">💾</a> |
 
 ---
 
