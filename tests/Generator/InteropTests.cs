@@ -50,7 +50,10 @@ internal static class InteropTests
         var original = runtime.GetType("Il2CppInterop.Runtime.MemoryUtils", true)
             .GetMethod("FindSignatureInBlock", [typeof(nint), typeof(long), typeof(string), typeof(string), typeof(long)])
             .CreateDelegate<Func<nint, long, string, string, long, nint>>();
-        var find = loader.GetType("MelonLoader.Fixes.Il2CppInterop.Il2CppInteropSignatureFix", true)
+        var layerPath = Path.Combine(Path.GetDirectoryName(loader.Location)!, "..", "Dependencies",
+            "CompatibilityLayers", "Northwood_SCPSL_Il2Cpp.dll");
+        var layer = Assembly.LoadFrom(Path.GetFullPath(layerPath));
+        var find = layer.GetType("MelonLoader.CompatibilityLayers.Il2CppInteropSignatureFix", true)
             .GetMethod("Find", BindingFlags.NonPublic | BindingFlags.Static).CreateDelegate<Prefix>();
         var random = new Random(12);
         const int prefix = 65536;

@@ -12,9 +12,11 @@ namespace MelonLoader
         private static string _baseDirectory;
         private static List<MelonModule.Info> _allLayers = new List<MelonModule.Info>();
 
-        internal static void LoadModules()
+        private static void Discover()
         {
-            _baseDirectory = Path.Combine(MelonEnvironment.DependenciesDirectory, "CompatibilityLayers");
+            if (_baseDirectory != null)
+                return;
+            _baseDirectory = MelonEnvironment.CompatibilityLayerDirectory;
             if (!Directory.Exists(_baseDirectory))
                 return;
 
@@ -23,7 +25,21 @@ namespace MelonLoader
             CheckLayer(InternalUtils.UnityInformationHandler.GameName);
             CheckLayer(InternalUtils.UnityInformationHandler.GameDeveloper);
             CheckLayer($"{InternalUtils.UnityInformationHandler.GameDeveloper}_{InternalUtils.UnityInformationHandler.GameName}");
+        }
 
+#if NET6_0_OR_GREATER && WINDOWS && X64
+        internal static IEnumerable<string> GetLayerPaths()
+        {
+            Discover();
+            foreach (var layer in _allLayers)
+                if (layer.shouldBeIgnored?.Invoke() != true)
+                    yield return layer.fullPath;
+        }
+#endif
+
+        internal static void LoadModules()
+        {
+            Discover();
             foreach (var m in _allLayers)
             {
                 m.moduleGC = MelonModule.Load(m);

@@ -17,22 +17,15 @@ internal static class PerformanceTests
         ComponentSiblingFix.SetAsLastSibling(component);
         check(IL2CPP.Resolutions == 1 && IL2CPP.Calls == 2001, "sibling invocation failure remains latched");
 
-        string key = "SCPSL_METADATA_VERSION";
-        var prior = Environment.GetEnvironmentVariable(key);
-        try
-        {
-            Environment.SetEnvironmentVariable(key, "39");
-            string metadata = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "Metadata")).FullName, "global-metadata.dat");
-            byte[] bytes = [0xaf, 0x1b, 0xb1, 0xfa, 1, 2, 3, 4, 5, 6];
-            File.WriteAllBytes(metadata, bytes);
-            var input = ScpslMetadata.Read("SCPSL", root, "unity");
-            check(input.Identity == "39:unity:" + Convert.ToHexString(SHA256.HashData(bytes)), "streaming metadata identity matches legacy bytes");
-            bytes[^1]++;
-            File.WriteAllBytes(metadata, bytes);
-            try { input.RunCpp2IL("", _ => throw new Exception("Unexpected parser call")); throw new Exception("Expected changed input failure"); }
-            catch (IOException ex) when (ex.Message.Contains("Metadata changed")) { check(true, "changed input rejected before parsing"); }
-        }
-        finally { Environment.SetEnvironmentVariable(key, prior); }
+        string metadata = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "Metadata")).FullName, "global-metadata.dat");
+        byte[] bytes = [0xaf, 0x1b, 0xb1, 0xfa, 1, 2, 3, 4, 5, 6];
+        File.WriteAllBytes(metadata, bytes);
+        var input = new ParserMetadata(root, 39, "unity");
+        check(input.Identity == "39:unity:" + Convert.ToHexString(SHA256.HashData(bytes)), "streaming metadata identity matches legacy bytes");
+        bytes[^1]++;
+        File.WriteAllBytes(metadata, bytes);
+        try { input.RunCpp2IL("", _ => throw new Exception("Unexpected parser call")); throw new Exception("Expected changed input failure"); }
+        catch (IOException ex) when (ex.Message.Contains("Metadata changed")) { check(true, "changed input rejected before parsing"); }
 
         if (loader == null)
             return;

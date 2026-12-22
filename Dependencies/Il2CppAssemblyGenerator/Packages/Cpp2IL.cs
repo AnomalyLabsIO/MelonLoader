@@ -109,7 +109,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
 #if ARM64
             return true;
 #else
-            // SCP:SL passes a parser copy whose header can differ from the installed file.
+            // A parser copy can have a different header from the installed file.
             int version = parserVersion ?? ReadMetadataVersion();
             if (version <= LatestReleaseMaxMetadataVersion)
                 return false;
@@ -156,7 +156,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
             if (FilePath != Destination)
                 return FileHandler.ValidFile(Path.Combine(path, Path.GetFileName(ExeFilePath)));
             // SHA-256 published on the Cpp2IL Windows x64 release asset.
-            return FileHandler.ValidFile(path, Core.IsScpsl && Version == "2022.1.0-pre-release.21"
+            return FileHandler.ValidFile(path, Core.EarlyGeneration && Version == "2022.1.0-pre-release.21"
                 ? "663FB432433B4371FD1EE0EBC321A8FFF2A9AAC5AC4230C843F9E03DDEE4E04C" : null);
         }
 

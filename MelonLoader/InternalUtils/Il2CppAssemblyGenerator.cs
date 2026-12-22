@@ -13,13 +13,25 @@ namespace MelonLoader.InternalUtils
         private static readonly string modulePath = Path.Combine(MelonEnvironment.Il2CppAssemblyGeneratorDirectory, "Il2CppAssemblyGenerator.dll");
         public static readonly MelonModule.Info moduleInfo = new MelonModule.Info(modulePath, () => !MelonUtils.IsGameIl2Cpp());
 
-        internal static bool BeforePlugins { get; } =
+        internal static int? ParserMetadataVersion { get; private set; }
+        internal static bool BeforePlugins => ParserMetadataVersion.HasValue;
+
+        internal static bool Configure()
+        {
 #if WINDOWS && X64
-            string.Equals(MelonEnvironment.GameExecutableName, "SCPSL", StringComparison.OrdinalIgnoreCase)
-            && Environment.GetEnvironmentVariable("SCPSL_METADATA_VERSION") != null;
-#else
-            false;
+            try
+            {
+                ParserMetadataVersion = EarlyGeneration.ReadParserVersion(
+                    MelonEnvironment.GameExecutableName, MelonCompatibilityLayer.GetLayerPaths());
+            }
+            catch (Exception ex)
+            {
+                MelonLogger.Error($"Cannot configure early interop generation: {ex.Message}");
+                return false;
+            }
 #endif
+            return true;
+        }
 
         internal static bool Run()
         {

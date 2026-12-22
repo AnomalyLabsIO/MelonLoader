@@ -54,7 +54,7 @@ namespace MelonLoader
         public virtual void OnPreInitialization() { }
 
         /// <summary>
-        /// Runs after game initialization and before OnApplicationStart. SCP:SL prepares interop before plugin discovery.
+        /// Runs after game initialization and before OnApplicationStart. Early generation prepares interop before plugin discovery.
         /// </summary>
         public virtual void OnApplicationEarlyStart() { }
 

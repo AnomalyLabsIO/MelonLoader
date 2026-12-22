@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -9,7 +8,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator;
 
 // Cpp2IL needs the parser version selected during game preparation. Unity keeps
 // using the original metadata, including its original version field.
-internal sealed class ScpslMetadata
+internal sealed class ParserMetadata
 {
     private readonly string _path;
     private readonly byte[] _hash;
@@ -17,23 +16,9 @@ internal sealed class ScpslMetadata
     internal int ParserVersion { get; }
     internal string Identity { get; }
 
-    internal static ScpslMetadata Read(string executableName, string dataDirectory, string unityVersion)
+    internal ParserMetadata(string dataDirectory, int version, string unityVersion)
     {
-#if WINDOWS && X64
-        if (string.Equals(executableName, "SCPSL", StringComparison.OrdinalIgnoreCase)
-            && Environment.GetEnvironmentVariable("SCPSL_METADATA_VERSION") is string value)
-        {
-            if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int version) || version <= 0)
-                throw new InvalidDataException("SCPSL_METADATA_VERSION must be a positive decimal integer.");
-
-            return new ScpslMetadata(Path.Combine(dataDirectory, "Metadata", "global-metadata.dat"), version, unityVersion);
-        }
-#endif
-        return null;
-    }
-
-    private ScpslMetadata(string path, int version, string unityVersion)
-    {
+        string path = Path.Combine(dataDirectory, "Metadata", "global-metadata.dat");
         using var source = File.OpenRead(path);
         using var header = new BinaryReader(source);
         if (source.Length < 8 || header.ReadUInt32() != 0xFAB11BAF)

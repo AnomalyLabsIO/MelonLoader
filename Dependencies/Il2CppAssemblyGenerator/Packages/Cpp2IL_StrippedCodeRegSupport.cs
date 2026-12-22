@@ -54,7 +54,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
             => Save(ref Config.Values.DumperSCRSVersion);
 
         internal override bool IsValid(string path)
-            => FileHandler.ValidFile(path, Core.IsScpsl && Version == "2022.1.0-pre-release.21"
+            => FileHandler.ValidFile(path, Core.EarlyGeneration && Version == "2022.1.0-pre-release.21"
                 ? "2CC4F8C66541F18B4DAED5410149EE7859C3190454D30BDA5CCD0895D2989EE6" : null);
     }
 }

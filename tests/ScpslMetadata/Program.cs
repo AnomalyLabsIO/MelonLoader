@@ -1,8 +1,14 @@
+using MelonLoader;
 using MelonLoader.Il2CppAssemblyGenerator;
 
+[assembly: System.Reflection.AssemblyMetadata("MelonLoader.EarlyGeneration", "SCPSL_METADATA_VERSION")]
+[assembly: System.Reflection.AssemblyMetadata("MelonLoader.EarlyGeneration", "Example_METADATA_VERSION")]
+
 const string key = "SCPSL_METADATA_VERSION";
+const string otherKey = "Example_METADATA_VERSION";
 const string unity = "6000.4.11f1";
 var previous = Environment.GetEnvironmentVariable(key);
+var otherPrevious = Environment.GetEnvironmentVariable(otherKey);
 var root = Path.Combine(Path.GetTempPath(), $"SCPSL fixture {Guid.NewGuid():N}");
 var data = Path.Combine(root, "Metadata");
 var source = Path.Combine(data, "global-metadata.dat");
@@ -10,7 +16,11 @@ var assembly = Path.Combine(root, "GameAssembly.dll");
 var output = Path.Combine(root, "Generated.dll");
 byte[] original = [0xAF, 0x1B, 0xB1, 0xFA, 1, 2, 3, 4, 5, 6];
 
-ScpslMetadata Read() => ScpslMetadata.Read("SCPSL", root, unity);
+string fixture = typeof(Program).Assembly.Location;
+string layer = args.SingleOrDefault() ?? fixture;
+ParserMetadata Read() => EarlyGeneration.ReadParserVersion("SCPSL", [layer]) is int version
+    ? new ParserMetadata(root, version, unity)
+    : null;
 void Check(bool ok, string name)
 {
     if (!ok) throw new Exception(name);
@@ -27,13 +37,26 @@ try
 {
     Environment.SetEnvironmentVariable(key, null);
     Check(Read() == null, "no override uses normal discovery");
+    Check(EarlyGeneration.ReadParserVersion("SCPSL", [source]) == null, "no override avoids inspecting layers");
     foreach (string value in new[] { "0", "-1", " 39", "39.0", "2147483648" })
     {
         Environment.SetEnvironmentVariable(key, value);
         Reject($"invalid version '{value}'");
     }
-    Check(ScpslMetadata.Read("OtherGame", root, unity) == null, "unrelated games ignore override");
+    Check(EarlyGeneration.ReadParserVersion("OtherGame", [layer]) == null, "unrelated games ignore override");
+    Check(EarlyGeneration.ReadParserVersion("SCPSL", []) == null, "a player variable alone does not enable early generation");
+    Check(EarlyGeneration.ReadParserVersion("SCPSL", [typeof(Mono.Cecil.AssemblyDefinition).Assembly.Location]) == null,
+        "unrelated layer ignores the player variable");
     Environment.SetEnvironmentVariable(key, "39");
+    Check(EarlyGeneration.ReadParserVersion("scpsl", [layer]) == 39, "case-insensitive Windows executable match");
+    Environment.SetEnvironmentVariable(otherKey, "31");
+    Check(EarlyGeneration.ReadParserVersion("Example", [fixture]) == 31, "another declared player selects its own parser version");
+    if (layer != fixture)
+    {
+        Check(EarlyGeneration.ReadParserVersion("Example", [layer]) == null, "packaged layer declines a different player");
+        Check(!AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == Path.GetFileNameWithoutExtension(layer)),
+            "reading the declaration does not load the packaged layer");
+    }
     Directory.CreateDirectory(data);
     File.WriteAllBytes(source, original[..7]);
     Reject("truncated header");
@@ -75,6 +98,7 @@ try
 finally
 {
     Environment.SetEnvironmentVariable(key, previous);
+    Environment.SetEnvironmentVariable(otherKey, otherPrevious);
     File.Delete(source);
     File.Delete(output);
     if (Directory.Exists(data)) Directory.Delete(data);

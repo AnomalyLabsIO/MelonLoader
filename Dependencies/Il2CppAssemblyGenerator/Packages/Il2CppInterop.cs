@@ -42,7 +42,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator.Packages
                 string.IsNullOrEmpty(Core.deobfuscationMap.Version) ? null : Core.deobfuscationMap.Destination,
                 MelonDebug.IsEnabled(), typeof(Il2CppInteropGenerator).Module.ModuleVersionId);
 #if WINDOWS && X64
-            if (Core.IsScpsl)
+            if (Core.EarlyGeneration)
             {
                 if (InteropWorker.TryRun(job))
                     return true;

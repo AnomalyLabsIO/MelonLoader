@@ -15,7 +15,7 @@
     <Compile Include="$(Generator)/FileHandler.cs;$(Generator)/Extensions.cs" />
     <Compile Include="$(Generator)/GenerationCache.cs" />
     <Compile Include="../../MelonLoader/InternalUtils/BufferedHash.cs" />
-    <Compile Include="$(Generator)/ScpslMetadata.cs" />
+    <Compile Include="$(Generator)/ParserMetadata.cs" />
     <Compile Include="../../Dependencies/SupportModules/ComponentSiblingFix.cs" />
   </ItemGroup>
 </Project>

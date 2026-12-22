@@ -6,16 +6,19 @@ using MelonLoader.Modules;
 
 [assembly: MelonLoader.PatchShield]
 [assembly: AssemblyMetadata("SCPSL.GameVersion", "GameCore.Version")]
+[assembly: AssemblyMetadata("MelonLoader.EarlyGeneration", "SCPSL_METADATA_VERSION")]
 
 namespace MelonLoader.CompatibilityLayers;
 
-internal sealed class ScpslModule : MelonModule
+internal sealed partial class ScpslModule : MelonModule
 {
     private const string NoAuth = "-noauth";
     private const int BooleanType = 0x02, ByteType = 0x05, StringType = 0x0e, SzArrayType = 0x1d;
 
     internal static bool Is1429 => UnityInformationHandler.GameVersion == "14.2.9" &&
         UnityInformationHandler.EngineVersion.ToString() == "6000.0.43f1";
+    internal static bool Is1500 => UnityInformationHandler.GameVersion == "15.0.0" &&
+        UnityInformationHandler.EngineVersion.ToString() == "6000.4.11f1";
 
     public override void OnInitialize()
     {
@@ -23,17 +26,24 @@ internal sealed class ScpslModule : MelonModule
             return;
 
         // IL2CPP is ready here. OnPreInitialization is too late for plugin version checks.
-        SetGameVersion();
-        // Only the standalone player loads this bootstrap. Keep the proxy path version-only.
+#if SCPSL_RUNTIME_EXPERIMENT
+        InitializeOfflineExperiment();
+#else
+        if (SetGameVersion() && (Is1429 || Is1500) && GetModuleHandleW("SL-AC.dll") == 0)
+            OfflineHttp.Install(Is1429 ? "Assembly-CSharp.dll" : "Northwood.SCPSL.dll");
+
+        // Only the standalone player loads this bootstrap.
         if (GetModuleHandleW("MelonLoader.Bootstrap.dll") == 0)
             return;
 
-        MelonEvents.OnPreInitialization.Subscribe(MarkModded);
-        MelonEvents.OnPreInitialization.Subscribe(EnsureOfflineMode);
+        MelonEvents.OnPreInitialization.Subscribe(() => MarkModded(false));
+        MelonEvents.OnPreInitialization.Subscribe(() => EnsureOfflineMode(false));
+#endif
+        Il2CppInteropSignatureFix.Install();
         MelonEvents.OnSceneWasLoaded.Subscribe(StartupLoading.OnSceneLoaded, int.MinValue, unsubscribeOnFirstInvocation: true);
     }
 
-    private void SetGameVersion()
+    private bool SetGameVersion()
     {
         try
         {
@@ -55,17 +65,19 @@ internal sealed class ScpslModule : MelonModule
                 typeof(UnityInformationHandler).GetProperty(nameof(UnityInformationHandler.GameVersion))
                     .SetValue(null, version);
             LoggerInstance.Msg($"GameCore.Version: {version}");
+            return true;
         }
         catch (Exception ex)
         {
             LoggerInstance.Warning($"Could not set the game version from GameCore.Version. {ex.Message}");
+            return false;
         }
 
         static nint Field(string name) => FindStaticField("Version", name, ByteType, true, "GameCore")
             ?? throw new MissingFieldException("GameCore.Version", name);
     }
 
-    private unsafe void MarkModded()
+    private unsafe void MarkModded(bool required)
     {
         try
         {
@@ -75,15 +87,21 @@ internal sealed class ScpslModule : MelonModule
             il2cpp_runtime_class_init(il2cpp_field_get_parent(field));
             byte enabled = 1;
             il2cpp_field_static_set_value(field, &enabled);
+            if (required)
+            {
+                il2cpp_field_static_get_value(field, out byte value);
+                if (value != 1)
+                    throw new InvalidOperationException("Modded flag did not persist.");
+            }
             LoggerInstance.Msg("Marked SCP:SL as modded.");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!required)
         {
             LoggerInstance.Warning($"Could not mark SCP:SL as modded. {ex.Message}");
         }
     }
 
-    private void EnsureOfflineMode()
+    private void EnsureOfflineMode(bool required)
     {
         try
         {
@@ -113,7 +131,7 @@ internal sealed class ScpslModule : MelonModule
             }
             LoggerInstance.Msg("Verified -noauth in SCP:SL startup arguments.");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!required)
         {
             LoggerInstance.Warning($"Could not ensure -noauth in SCP:SL startup arguments. {ex.Message}");
         }

@@ -114,6 +114,9 @@ namespace MelonLoader
             }
 
             Environment.SetEnvironmentVariable("IL2CPP_INTEROP_DATABASES_LOCATION", MelonEnvironment.Il2CppAssembliesDirectory);
+            _success = Il2CppAssemblyGenerator.Configure();
+            if (!_success)
+                return 1;
             if (!Il2CppAssemblyGenerator.BeforePlugins)
                 MelonAssemblyResolver.AddSearchDirectory(MelonEnvironment.Il2CppAssembliesDirectory);
 
@@ -165,8 +168,6 @@ namespace MelonLoader
             //Fixes.Il2CppInterop.Il2CppInteropIl2CppObjectBaseFix.Install();
             Fixes.Il2CppInterop.Il2CppInteropInjectorHelpersSetupFix.Install();
             Fixes.Il2CppInterop.Il2CppInteropGetFieldDefaultValueFix.Install();
-            if (Il2CppAssemblyGenerator.BeforePlugins)
-                Fixes.Il2CppInterop.Il2CppInteropSignatureFix.Install();
             Fixes.Il2CppInterop.Il2CppICallInjector.Install();
 
 #endif

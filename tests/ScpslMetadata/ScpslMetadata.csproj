@@ -6,10 +6,11 @@
     <CheckEolTargetFramework>false</CheckEolTargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <DefineConstants>$(DefineConstants);WINDOWS;X64</DefineConstants>
-    <RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../Dependencies/Il2CppAssemblyGenerator/ScpslMetadata.cs" Link="ScpslMetadata.cs" />
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+    <Compile Include="../../MelonLoader/CompatibilityLayers/EarlyGeneration.cs" Link="EarlyGeneration.cs" />
+    <Compile Include="../../Dependencies/Il2CppAssemblyGenerator/ParserMetadata.cs" Link="ParserMetadata.cs" />
   </ItemGroup>
 </Project>

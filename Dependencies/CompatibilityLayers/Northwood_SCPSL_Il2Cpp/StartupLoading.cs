@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Reflection;
 using HarmonyLib;
 using Il2CppInterop.Runtime;
-using MelonLoader.InternalUtils;
 using UnityEngine;
 
 namespace MelonLoader.CompatibilityLayers;
@@ -39,8 +38,7 @@ internal static class StartupLoading
         if (legacy)
             PrepareUploads();
         MelonEvents.OnSceneWasLoaded.Subscribe(PrepareMenu, int.MinValue, unsubscribeOnFirstInvocation: true);
-        bool split = UnityInformationHandler.GameVersion == "15.0.0" &&
-            UnityInformationHandler.EngineVersion.ToString() == "6000.4.11f1";
+        bool split = ScpslModule.Is1500;
         if (!split && !legacy)
             return;
 

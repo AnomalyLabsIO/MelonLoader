@@ -1,10 +1,9 @@
-#if NET6_0_OR_GREATER
 using System;
 using System.Reflection;
 using HarmonyLib;
 using Il2CppInterop.Runtime.Injection;
 
-namespace MelonLoader.Fixes.Il2CppInterop;
+namespace MelonLoader.CompatibilityLayers;
 
 // Interop visits several regions for each signature. Cache only a search hint.
 // Interop still owns region selection, xrefs and fallback order.
@@ -21,8 +20,11 @@ internal sealed class Il2CppInteropSignatureFix
             var type = typeof(ClassInjector).Assembly.GetType("Il2CppInterop.Runtime.MemoryUtils");
             var method = type?.GetMethod("FindSignatureInBlock", BindingFlags.Public | BindingFlags.Static,
                 null, [typeof(IntPtr), typeof(long), typeof(string), typeof(string), typeof(long)], null);
-            if (method?.ReturnType == typeof(IntPtr))
-                Core.HarmonyInstance.Patch(method, new HarmonyMethod(typeof(Il2CppInteropSignatureFix), nameof(Find)));
+            if (method?.ReturnType != typeof(IntPtr))
+                throw new MissingMethodException(type?.FullName, "FindSignatureInBlock");
+            var patches = new HarmonyLib.Harmony("MelonLoader.SCPSL.SignatureSearch");
+            patches.Patch(method, new HarmonyMethod(typeof(Il2CppInteropSignatureFix), nameof(Find)));
+            MelonEvents.OnApplicationDefiniteQuit.Subscribe(patches.UnpatchSelf);
         }
         catch (Exception ex)
         {
@@ -83,4 +85,3 @@ internal sealed class Il2CppInteropSignatureFix
         return -1;
     }
 }
-#endif

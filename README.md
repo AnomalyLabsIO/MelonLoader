@@ -266,11 +266,25 @@ int32_t __cdecl MelonLoader_Initialize(HMODULE bootstrap, HMODULE unityPlayer);
 
 Pass the loaded Bootstrap DLL's handle and the handle of the game's loaded `UnityPlayer.dll`. A return value of `0` means the runtime hook is installed, `1` means mod loading is disabled, and `-1` indicates initialization failed. Continue into Unity on `0` or `1`, and keep the Bootstrap DLL loaded for the life of the process.
 
+### Early IL2CPP generation on Windows x64
+
+When a plugin depends on generated assemblies, its game can request generation before plugin discovery. The player sets `<executable name>_METADATA_VERSION` to the positive decimal metadata version Cpp2IL should parse. Omit the `.exe` extension. A matching compatibility layer must also declare that variable in an assembly attribute.
+
+```csharp
+[assembly: System.Reflection.AssemblyMetadata("MelonLoader.EarlyGeneration", "SCPSL_METADATA_VERSION")]
+```
+
+MelonLoader reads the declaration without loading the layer. When both inputs match, it validates the value, skips the RemoteAPI lookup and prepares the interop assemblies before loading the layer and plugins. A missing input leaves the usual generation order in place. An invalid value on a matching declaration stops startup.
+
 ### SCP:SL on Windows x64
 
 The custom player supplies `SCPSL_METADATA_VERSION` after validating its patch receipt. It selects the metadata header for Cpp2IL's temporary parser input. Unity reads the original `global-metadata.dat` and `globalgamemanagers`.
 
-The `Northwood_SCPSL_Il2Cpp` compatibility layer reads the numeric fields of `GameCore.Version` through IL2CPP before plugin and mod registration. Its log line can correct a stale or unknown Unity version label in the startup banner. This is the only feature active with the upstream proxy. With the standalone bootstrap the layer also marks the game as modded and runs the startup hooks. The separate `SCPSL.ML.Bootstrap` plugin is unnecessary.
+The `Northwood_SCPSL_Il2Cpp` compatibility layer reads the numeric fields of `GameCore.Version` through IL2CPP before plugin and mod registration. The initial Unity banner can still show a stale game version or `UNKNOWN`. The layer logs the corrected version used for compatibility checks.
+
+On 14.2.9 and 15.0.0, both loaders support offline HTTP when the native provider is absent. GET and POST requests log `Unsupported Operation in offline mode` and return empty results without contacting a server. Tasks and coroutines complete normally. An empty result does not confirm delivery.
+
+With the standalone bootstrap the layer also accelerates Il2CppInterop signature searches, marks the game as modded and runs the startup hooks. The separate `SCPSL.ML.Bootstrap` plugin is unnecessary.
 
 ---
 

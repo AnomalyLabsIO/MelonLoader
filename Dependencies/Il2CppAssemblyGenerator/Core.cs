@@ -25,7 +25,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator
         internal static DeobfuscationRegex deobfuscationRegex = null;
 
         internal static bool AssemblyGenerationNeeded = false;
-        internal static bool IsScpsl { get; private set; }
+        internal static bool EarlyGeneration => InternalUtils.Il2CppAssemblyGenerator.BeforePlugins;
 
         internal static MelonLogger.Instance Logger;
 
@@ -65,23 +65,23 @@ namespace MelonLoader.Il2CppAssemblyGenerator
             cache.Recover();
             Config.Initialize();
 
-            var metadata = ScpslMetadata.Read(MelonEnvironment.GameExecutableName, MelonEnvironment.Il2CppDataDirectory,
-                InternalUtils.UnityInformationHandler.EngineVersion.ToString());
+            var metadata = InternalUtils.Il2CppAssemblyGenerator.ParserMetadataVersion is int version
+                ? new ParserMetadata(MelonEnvironment.Il2CppDataDirectory, version, InternalUtils.UnityInformationHandler.EngineVersion.ToString())
+                : null;
             if (metadata != null
                 ? !metadata.IsCurrent(Config.Values.ParserMetadataIdentity, Config.Values.OldFiles, MelonEnvironment.Il2CppAssembliesDirectory)
                 : !string.IsNullOrEmpty(Config.Values.ParserMetadataIdentity))
                 AssemblyGenerationNeeded = true;
 
-            IsScpsl = metadata != null;
-            if (IsScpsl)
-                Logger.Msg("Using local SCP:SL generation settings. Skipping RemoteAPI.");
+            if (EarlyGeneration)
+                Logger.Msg($"Generating before plugins with parser metadata v{metadata.ParserVersion}. Skipping RemoteAPI.");
             else if (!LoaderConfig.Current.UnityEngine.ForceOfflineGeneration)
                 RemoteAPI.Contact();
 
             Cpp2IL cpp2IL_netcore = new Cpp2IL(metadata?.ParserVersion);
             if (metadata != null && cpp2IL_netcore.VersionSem < Cpp2IL.NetCoreMinVersion)
             {
-                Logger.Error($"SCP:SL parser metadata requires Cpp2IL {Cpp2IL.NetCoreMinVersion} or newer.");
+                Logger.Error($"A parser metadata override requires Cpp2IL {Cpp2IL.NetCoreMinVersion} or newer.");
                 return 1;
             }
 
@@ -117,7 +117,7 @@ namespace MelonLoader.Il2CppAssemblyGenerator
                 cpp2il_scrs.Version, il2cppinterop.Version, deobfuscationRegex.Regex, deobfuscationMap.Version,
                 settings.EnableCpp2ILCallAnalyzer, settings.EnableCpp2ILNativeMethodDetector, !Packages.Il2CppInterop.NoXrefs);
 
-            var wrappers = IsScpsl ? new WrapperVerificationCache() : null;
+            var wrappers = EarlyGeneration ? new WrapperVerificationCache() : null;
             bool current = cache.Check(options, () => MelonUtils.ComputeSimpleSHA512Hash(GameAssemblyPath),
                 AssemblyGenerationNeeded, out var inputs, wrappers == null ? null : wrappers.Add);
             if (string.IsNullOrEmpty(inputs.GameAssembly))

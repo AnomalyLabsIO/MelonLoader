@@ -24,9 +24,13 @@ void CheckVersion(VersionCase scenario, string initial, string expected = null, 
     UnityInformationHandler.Reset(initial);
     var results = module.LoggerInstance.Results;
     results.Clear();
+    OfflineHttp.Image = null;
     module.OnInitialize();
     if (UnityInformationHandler.GameVersion != (expected ?? initial) || !results.SequenceEqual(new[] { expected != null }))
         throw new Exception($"Incorrect version for {scenario}: {UnityInformationHandler.GameVersion}");
+    string image = expected switch { "14.2.9" => "Assembly-CSharp.dll", "15.0.0" => "Northwood.SCPSL.dll", _ => null };
+    if (OfflineHttp.Image != image)
+        throw new Exception($"Unexpected offline HTTP registration for {scenario}: {OfflineHttp.Image}");
     Console.WriteLine($"PASS {scenario} version from {initial} to {UnityInformationHandler.GameVersion} (runtime ready: {ready})");
 }
 
@@ -36,15 +40,16 @@ CheckVersion(VersionCase.V15, "15.0.0", "15.0.0");
 CheckVersion(VersionCase.V15, "UNKNOWN", ready: false);
 foreach (var invalid in Enum.GetValues<VersionCase>().Skip(2))
     CheckVersion(invalid, "14.2.9");
-if (MelonEvents.OnPreInitialization.Callback != null || MelonEvents.OnSceneWasLoaded.Callback != null)
+if (MelonEvents.OnPreInitialization.Callback != null || MelonEvents.OnSceneWasLoaded.Callback != null ||
+    Il2CppInteropSignatureFix.Installations != 0)
     throw new Exception("Proxy loader unexpectedly registered standalone callbacks");
-Console.WriteLine("PASS proxy loader runs version detection only");
+Console.WriteLine("PASS proxy loader shares version detection and offline HTTP only");
 
 string bootstrap = Path.Combine(AppContext.BaseDirectory, "MelonLoader.Bootstrap.dll");
 File.Copy(Path.Combine(AppContext.BaseDirectory, "GameAssembly.dll"), bootstrap, overwrite: true);
 NativeLibrary.Load(bootstrap);
 CheckVersion(VersionCase.V14, "UNKNOWN", "14.2.9");
-if (!ScpslModule.Is1429 || MelonEvents.OnPreInitialization.Callback == null ||
+if (!ScpslModule.Is1429 || Il2CppInteropSignatureFix.Installations != 1 || MelonEvents.OnPreInitialization.Callback == null ||
     MelonEvents.OnSceneWasLoaded.Callback != StartupLoading.OnSceneLoaded)
     throw new Exception("Expected deferred initialization");
 Console.WriteLine("PASS standalone has the correct version before its startup callbacks");
@@ -139,6 +144,18 @@ namespace MelonLoader
 
 namespace MelonLoader.CompatibilityLayers
 {
+    internal static class OfflineHttp
+    {
+        internal static string Image;
+        internal static void Install(string image) => Image = image;
+    }
+
+    internal static class Il2CppInteropSignatureFix
+    {
+        internal static int Installations;
+        internal static void Install() => Installations++;
+    }
+
     // This native fixture exercises pre-initialization only. Unity is not present.
     internal static class StartupLoading
     {
