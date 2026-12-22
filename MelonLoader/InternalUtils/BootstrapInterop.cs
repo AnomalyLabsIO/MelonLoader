@@ -50,6 +50,23 @@ internal static unsafe class BootstrapInterop
     }
 #endif
 
+#if NET6_0_OR_GREATER && WINDOWS && X64
+    internal static readonly bool OfflineRequired =
+        string.Equals(System.IO.Path.GetFileName(Environment.ProcessPath), "SCPSL.exe", StringComparison.OrdinalIgnoreCase)
+        && Array.IndexOf(MelonLaunchOptions.CommandLineArgs, "--skip-patch") >= 0;
+
+    [DllImport("MelonLoader.Bootstrap.dll", ExactSpelling = true)]
+    private static extern int MelonLoader_OfflineAdvance(int next);
+
+    internal static void RequireStage(int stage)
+    {
+        if (MelonLoader_OfflineAdvance(stage) == 1)
+            return;
+        MelonLogger.Error($"Required offline layer did not complete before stage {stage}.");
+        Environment.Exit(78);
+    }
+#endif
+
     public static void NativeHookAttach(nint target, nint detour)
     {
 #if NET6_0_OR_GREATER
@@ -103,12 +120,27 @@ internal static unsafe class BootstrapInterop
 
         try
         {
-            Core.Initialize();
+            int result = Core.Initialize();
+#if NET6_0_OR_GREATER && WINDOWS && X64
+            if (OfflineRequired)
+            {
+                if (result != 0)
+                    throw new InvalidOperationException("Cannot start the offline player after initialization failed.");
+                RequireStage(3);
+            }
+#endif
             return null;
         }
         catch (Exception ex)
         {
             MelonLogger.Error("Failed to initialize MelonLoader");
+#if NET6_0_OR_GREATER && WINDOWS && X64
+            if (OfflineRequired)
+            {
+                MelonLogger.Error(ex.ToString());
+                Environment.Exit(78);
+            }
+#endif
             return ex.ToString();
         }
     }

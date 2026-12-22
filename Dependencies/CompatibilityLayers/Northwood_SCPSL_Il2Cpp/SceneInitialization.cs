@@ -11,7 +11,6 @@ using ThreadStart = Il2CppSystem.Threading.ThreadStart;
 
 namespace MelonLoader.CompatibilityLayers;
 
-// Only installed on the tested SCP:SL and Unity versions in StartupLoading.
 // Generated game assemblies are resolved at runtime, after interop generation.
 internal static class SceneInitialization
 {
@@ -30,6 +29,12 @@ internal static class SceneInitialization
 
     internal static void Prepare(Assembly game)
     {
+        // Only queue the facility scene guards when the game has both
+        // networked room-object types managed by this startup path.
+        if (game.GetType("Il2CppHazards.BarbedWireHazard") == null ||
+            game.GetType("Il2CppHazards.MetalGateHazard") == null)
+            return;
+
         Pending.Enqueue(("scene cleanup", () => InstallCleanup(game)));
         Pending.Enqueue(("panel initialization", () => InstallDisplay(game)));
         Pending.Enqueue(("room identity registration", () => PrepareServer(game)));

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using MelonLoader;
@@ -16,7 +17,49 @@ static extern void Configure(FieldAttributes flags, int type, int inherited, int
 [DllImport("GameAssembly.dll", EntryPoint = "args_ok")] static extern int ArgsOk();
 [DllImport("GameAssembly.dll", EntryPoint = "configure_version")] static extern void ConfigureVersion(VersionCase scenario);
 
+[DllImport("GameAssembly.dll", EntryPoint = "fallback_calls")] static extern int FallbackCalls();
+[DllImport("MelonLoader.Bootstrap.dll", EntryPoint = "MelonLoader_OfflineAdvance")] static extern int Advance(int stage);
+
+const FieldAttributes writable = FieldAttributes.Public | FieldAttributes.Static;
+string bootstrap = Path.Combine(AppContext.BaseDirectory, "MelonLoader.Bootstrap.dll");
 var module = new ScpslModule();
+if (args.Length >= 2 && args[0] == "child")
+{
+    string scenario = args[1];
+    if (scenario != "proxy") NativeLibrary.Load(bootstrap);
+    Configure(scenario == "missing" ? 0 : writable, 2, 0, 0, 1);
+    ConfigureVersion(VersionCase.V15);
+    ConfigureArgs(scenario == "ignored" ? ArgsCase.IgnoredWrite : ArgsCase.Lazy);
+    if (scenario == "duplicate") Advance(1);
+    module.OnInitialize();
+    bool fallback = scenario == "fallback";
+    if ((FallbackCalls() > 0) != fallback || ScpslModule.Applied != fallback ||
+        (Advance(2) == 1) != fallback || !OfflineHttp.Installed || !StartupScenes.Subscribed ||
+        ArgsOk() == 0 || Calls() != 123)
+        throw new Exception($"Unexpected startup for {scenario}");
+    return;
+}
+
+void CheckChild(string scenario, string flag, string error = null)
+{
+    var start = new ProcessStartInfo(Environment.ProcessPath)
+    {
+        ArgumentList = { "child", scenario, flag },
+        UseShellExecute = false,
+        RedirectStandardError = true
+    };
+    using var process = Process.Start(start);
+    if (!process.WaitForExit(10000))
+    {
+        process.Kill();
+        throw new TimeoutException(scenario);
+    }
+    string diagnostics = process.StandardError.ReadToEnd();
+    if (process.ExitCode != (error == null ? 0 : 78) || (error != null && !diagnostics.Contains(error)))
+        throw new Exception($"Unexpected {scenario} exit {process.ExitCode}: {diagnostics}");
+    Console.WriteLine($"PASS {scenario} {flag} exit {process.ExitCode}");
+}
+
 void CheckVersion(VersionCase scenario, string initial, string expected = null, bool ready = true)
 {
     Configure(0, 0, 0, 0, ready ? 1 : 0);
@@ -24,13 +67,12 @@ void CheckVersion(VersionCase scenario, string initial, string expected = null, 
     UnityInformationHandler.Reset(initial);
     var results = module.LoggerInstance.Results;
     results.Clear();
-    OfflineHttp.Image = null;
+    OfflineHttp.Installed = false;
     module.OnInitialize();
-    if (UnityInformationHandler.GameVersion != (expected ?? initial) || !results.SequenceEqual(new[] { expected != null }))
+    if (UnityInformationHandler.GameVersion != (expected ?? initial) || results.Any() != (expected != null))
         throw new Exception($"Incorrect version for {scenario}: {UnityInformationHandler.GameVersion}");
-    string image = expected switch { "14.2.9" => "Assembly-CSharp.dll", "15.0.0" => "Northwood.SCPSL.dll", _ => null };
-    if (OfflineHttp.Image != image)
-        throw new Exception($"Unexpected offline HTTP registration for {scenario}: {OfflineHttp.Image}");
+    if (OfflineHttp.Installed != ready || FallbackCalls() != 0)
+        throw new Exception($"Unexpected offline HTTP or fallback registration for {scenario}");
     Console.WriteLine($"PASS {scenario} version from {initial} to {UnityInformationHandler.GameVersion} (runtime ready: {ready})");
 }
 
@@ -40,21 +82,21 @@ CheckVersion(VersionCase.V15, "15.0.0", "15.0.0");
 CheckVersion(VersionCase.V15, "UNKNOWN", ready: false);
 foreach (var invalid in Enum.GetValues<VersionCase>().Skip(2))
     CheckVersion(invalid, "14.2.9");
-if (MelonEvents.OnPreInitialization.Callback != null || MelonEvents.OnSceneWasLoaded.Callback != null ||
-    Il2CppInteropSignatureFix.Installations != 0)
+if (StartupScenes.Subscribed || Il2CppInteropSignatureFix.Installations != 0)
     throw new Exception("Proxy loader unexpectedly registered standalone callbacks");
 Console.WriteLine("PASS proxy loader shares version detection and offline HTTP only");
 
-string bootstrap = Path.Combine(AppContext.BaseDirectory, "MelonLoader.Bootstrap.dll");
 File.Copy(Path.Combine(AppContext.BaseDirectory, "GameAssembly.dll"), bootstrap, overwrite: true);
+CheckChild("fallback", "--skip-patch");
+CheckChild("case", "--SKIP-PATCH");
+CheckChild("prefix", "--skip-patch-extra");
+CheckChild("value", "--skip-patch=true");
+CheckChild("missing", "--skip-patch", "Could not prepare Modded declaration");
+CheckChild("ignored", "--skip-patch", "Could not apply Offline mode");
+CheckChild("duplicate", "--skip-patch", "Unexpected offline initialization stage");
+CheckChild("proxy", "--skip-patch", "requires the standalone offline player");
 NativeLibrary.Load(bootstrap);
-CheckVersion(VersionCase.V14, "UNKNOWN", "14.2.9");
-if (!ScpslModule.Is1429 || Il2CppInteropSignatureFix.Installations != 1 || MelonEvents.OnPreInitialization.Callback == null ||
-    MelonEvents.OnSceneWasLoaded.Callback != StartupLoading.OnSceneLoaded)
-    throw new Exception("Expected deferred initialization");
-Console.WriteLine("PASS standalone has the correct version before its startup callbacks");
 
-const FieldAttributes writable = FieldAttributes.Public | FieldAttributes.Static;
 void Check(string name, bool success = false, FieldAttributes flags = writable,
     int type = 2, int inherited = 0, int duplicate = 0, int ready = 1, ArgsCase argsCase = ArgsCase.Lazy,
     string gameVersion = "15.0.0")
@@ -64,13 +106,16 @@ void Check(string name, bool success = false, FieldAttributes flags = writable,
     ConfigureArgs(argsCase);
     var results = module.LoggerInstance.Results;
     results.Clear();
-    MelonEvents.OnPreInitialization.Callback();
+    ConfigureVersion(gameVersion == "14.2.9" ? VersionCase.V14 : VersionCase.V15);
+    module.OnInitialize();
+    if (!StartupScenes.Subscribed || Il2CppInteropSignatureFix.Installations == 0 ||
+        FallbackCalls() != 0 || ScpslModule.Applied)
+        throw new Exception($"Invalid standalone registration for {name}");
     bool offline = ready != 0 && argsCase is ArgsCase.Lazy or ArgsCase.Warm or ArgsCase.Empty or ArgsCase.WarmAppend
         or ArgsCase.Both or ArgsCase.Direct or ArgsCase.DirectWarm;
-    int expectedCalls = success ? 1231 : 11;
-    if (ready != 0 && (argsCase == ArgsCase.Missing || argsCase >= ArgsCase.Direct))
-        expectedCalls = expectedCalls * 10 + 1; // Second lookup for the legacy Args field.
-    if (Calls() != expectedCalls || !results.SequenceEqual(new[] { success, offline }) || ArgsOk() == 0)
+    if (Calls() != (success ? 123 : 1) || ArgsOk() == 0 ||
+        results.Any(message => message.StartsWith("Marked")) != success ||
+        results.Any(message => message.StartsWith("Verified")) != offline)
         throw new Exception($"{name} failed with call sequence {Calls()}, results [{string.Join(", ", results)}], args_ok {ArgsOk()}");
     Console.WriteLine($"PASS {name}");
 }
@@ -113,41 +158,32 @@ namespace MelonLoader.InternalUtils
     {
         public static string GameVersion { get; private set; }
         internal static void Reset(string version) => GameVersion = version;
-        public static string EngineVersion => GameVersion is "14.2.7" or "14.2.9" ? "6000.0.43f1" : "6000.4.11f1";
     }
 }
 
 namespace MelonLoader
 {
     internal sealed class PatchShieldAttribute : Attribute { }
-    internal static class MelonEvents
+    internal static class MelonLogger
     {
-        internal static readonly TestEvent OnPreInitialization = new();
-        internal static readonly SceneEvent OnSceneWasLoaded = new();
-        internal sealed class SceneEvent
-        {
-            public Action<int, string> Callback;
-            public void Subscribe(Action<int, string> callback, int priority, bool unsubscribeOnFirstInvocation)
-            {
-                if (!unsubscribeOnFirstInvocation || priority != int.MinValue)
-                    throw new Exception("Expected one early scene hook");
-                Callback = callback;
-            }
-        }
-        internal sealed class TestEvent
-        {
-            public Action Callback;
-            public void Subscribe(Action callback) => Callback += callback;
-        }
+        internal static void Warning(string message) { }
+        internal static void Error(string message) => Console.Error.WriteLine(message);
     }
+    internal static class MelonDebug { internal static void Msg(string message) { } }
 }
 
 namespace MelonLoader.CompatibilityLayers
 {
     internal static class OfflineHttp
     {
-        internal static string Image;
-        internal static void Install(string image) => Image = image;
+        internal static bool Installed;
+        internal static Action Prepare(nint http, nint relay, nint news) => () => Installed = true;
+    }
+
+    internal sealed partial class ScpslModule
+    {
+        internal static bool Applied;
+        private static Action PrepareOfflineStartup(nint launcher, nint server, nint auth) => () => Applied = true;
     }
 
     internal static class Il2CppInteropSignatureFix
@@ -156,10 +192,39 @@ namespace MelonLoader.CompatibilityLayers
         internal static void Install() => Installations++;
     }
 
-    // This native fixture exercises pre-initialization only. Unity is not present.
-    internal static class StartupLoading
+    // No generated wrappers are loaded by this native fixture.
+    internal sealed class StartupScenes
     {
-        internal static void OnSceneLoaded(int index, string name) => throw new NotSupportedException();
+        internal static bool Subscribed;
+        internal static void Subscribe(StartupPlan plan, string simpleMenu) => Subscribed = true;
+        internal bool PreloadEnabled => false;
+        internal bool PreloadWind => false;
+        internal bool HasPreloaderMenu => false;
+        internal Action PrepareResources(string a, string b, string c) => throw new NotSupportedException();
+        internal Type Resolve(string type) => throw new NotSupportedException();
+    }
+    internal static class ConnectorResources
+    {
+        internal static void Start(string key) { }
+        internal static Action Prepare(Type settings) => throw new NotSupportedException();
+    }
+    internal static class StartupTranslations
+    {
+        internal static void PrepareCatalog(Type type) => throw new NotSupportedException();
+        internal static void PrepareItems(Type reader, Type items) => throw new NotSupportedException();
+    }
+    internal static class FacilityLoading { internal static void Install(Type operation) => throw new NotSupportedException(); }
+    internal static class StartupLoading { internal static void PrepareUploads() => throw new NotSupportedException(); }
+}
+
+namespace Il2CppInterop.Runtime.Runtime { internal enum Il2CppTypeEnum { } }
+namespace MelonLoader.NativeUtils
+{
+    internal sealed class NativeHook<T>
+    {
+        internal void Attach() => throw new NotSupportedException();
+        internal nint TrampolineHandle => 0;
+        internal nint Target => 0;
     }
 }
 
@@ -171,9 +236,8 @@ namespace MelonLoader.Modules
         public readonly Log LoggerInstance = new();
         public sealed class Log
         {
-            public readonly List<bool> Results = new();
-            public void Msg(string text) => Results.Add(true);
-            public void Warning(string text) => Results.Add(false);
+            public readonly List<string> Results = new();
+            public void Msg(string text) => Results.Add(text);
         }
     }
 }

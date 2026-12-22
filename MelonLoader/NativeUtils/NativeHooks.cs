@@ -123,9 +123,10 @@ namespace MelonLoader.NativeUtils
             if (!IsHooked) 
                 return;
 
+            var trampoline = _trampoline;
             HookDetach();
             IsHooked = false;
-            _gcProtect.Remove(_trampoline);
+            _gcProtect.Remove(trampoline);
         }
 
         internal virtual unsafe void HookAttach()

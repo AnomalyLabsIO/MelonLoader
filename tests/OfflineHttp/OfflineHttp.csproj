@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>SCPSL.OfflineHttpSmoke</AssemblyName>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
+    <NuGetAudit>false</NuGetAudit>
+    <Wrappers>$(GameDir)\MelonLoader\Il2CppAssemblies</Wrappers>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(GameDir)\MelonLoader\net6\MelonLoader.dll" Private="false" />
+    <Reference Include="$(GameDir)\MelonLoader\net6\Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(Wrappers)\Il2Cppmscorlib.dll" Private="false" />
+    <Reference Include="$(Wrappers)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(Wrappers)\Assembly-CSharp.dll" Private="false" />
+    <Reference Include="$(Wrappers)\Il2CppNorthwood.SCPSL.dll" Condition="Exists('$(Wrappers)\Il2CppNorthwood.SCPSL.dll')" Private="false" />
+  </ItemGroup>
+</Project>

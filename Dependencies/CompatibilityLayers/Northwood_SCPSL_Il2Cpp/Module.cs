@@ -15,126 +15,102 @@ internal sealed partial class ScpslModule : MelonModule
     private const string NoAuth = "-noauth";
     private const int BooleanType = 0x02, ByteType = 0x05, StringType = 0x0e, SzArrayType = 0x1d;
 
-    internal static bool Is1429 => UnityInformationHandler.GameVersion == "14.2.9" &&
-        UnityInformationHandler.EngineVersion.ToString() == "6000.0.43f1";
-    internal static bool Is1500 => UnityInformationHandler.GameVersion == "15.0.0" &&
-        UnityInformationHandler.EngineVersion.ToString() == "6000.4.11f1";
+    [DllImport("MelonLoader.Bootstrap.dll", ExactSpelling = true)]
+    private static extern int MelonLoader_OfflineAdvance(int next);
 
     public override void OnInitialize()
     {
-        if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.X64)
-            return;
-
-        // IL2CPP is ready here. OnPreInitialization is too late for plugin version checks.
-#if SCPSL_RUNTIME_EXPERIMENT
-        InitializeOfflineExperiment();
-#else
-        if (SetGameVersion() && (Is1429 || Is1500) && GetModuleHandleW("SL-AC.dll") == 0)
-            OfflineHttp.Install(Is1429 ? "Assembly-CSharp.dll" : "Northwood.SCPSL.dll");
-
-        // Only the standalone player loads this bootstrap.
-        if (GetModuleHandleW("MelonLoader.Bootstrap.dll") == 0)
-            return;
-
-        MelonEvents.OnPreInitialization.Subscribe(() => MarkModded(false));
-        MelonEvents.OnPreInitialization.Subscribe(() => EnsureOfflineMode(false));
-#endif
-        Il2CppInteropSignatureFix.Install();
-        MelonEvents.OnSceneWasLoaded.Subscribe(StartupLoading.OnSceneLoaded, int.MinValue, unsubscribeOnFirstInvocation: true);
-    }
-
-    private bool SetGameVersion()
-    {
+        bool fallback = Array.IndexOf(Environment.GetCommandLineArgs(), "--skip-patch") >= 0;
         try
         {
-            nint major = Field("Major"), minor = Field("Minor"), revision = Field("Revision");
-            nint owner = il2cpp_field_get_parent(major);
-            if (il2cpp_field_get_parent(minor) != owner || il2cpp_field_get_parent(revision) != owner)
-                throw new AmbiguousMatchException("Version fields belong to different classes.");
-
-            il2cpp_runtime_class_init(owner);
-            il2cpp_field_static_get_value(major, out byte x);
-            il2cpp_field_static_get_value(minor, out byte y);
-            il2cpp_field_static_get_value(revision, out byte z);
-            if ((x | y | z) == 0)
-                throw new InvalidOperationException("Version fields were not initialized.");
-
-            // VersionString can include a beta suffix. MelonGameVersion compares exact strings.
-            string version = FormattableString.Invariant($"{x}.{y}.{z}");
-            if (UnityInformationHandler.GameVersion != version)
-                typeof(UnityInformationHandler).GetProperty(nameof(UnityInformationHandler.GameVersion))
-                    .SetValue(null, version);
-            LoggerInstance.Msg($"GameCore.Version: {version}");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            LoggerInstance.Warning($"Could not set the game version from GameCore.Version. {ex.Message}");
-            return false;
-        }
-
-        static nint Field(string name) => FindStaticField("Version", name, ByteType, true, "GameCore")
-            ?? throw new MissingFieldException("GameCore.Version", name);
-    }
-
-    private unsafe void MarkModded(bool required)
-    {
-        try
-        {
-            nint field = FindStaticField("CustomNetworkManager", "Modded", BooleanType, false, "")
-                ?? throw new MissingFieldException("CustomNetworkManager", "Modded");
-            // Run the static initializer first so it cannot reset the declaration.
-            il2cpp_runtime_class_init(il2cpp_field_get_parent(field));
-            byte enabled = 1;
-            il2cpp_field_static_set_value(field, &enabled);
-            if (required)
+            if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.X64)
             {
-                il2cpp_field_static_get_value(field, out byte value);
-                if (value != 1)
-                    throw new InvalidOperationException("Modded flag did not persist.");
+                if (fallback) throw new PlatformNotSupportedException("Offline fallback requires Windows x64.");
+                return;
             }
-            LoggerInstance.Msg("Marked SCP:SL as modded.");
+
+            bool standalone = GetModuleHandleW("MelonLoader.Bootstrap.dll") != 0;
+            bool offline = GetModuleHandleW("SL-AC.dll") == 0;
+            if (fallback && (!standalone || !offline))
+                throw new InvalidOperationException("Offline fallback requires the standalone offline player.");
+
+            // Resolve the full required contract before running any game initializer.
+            // Only the fallback needs to acknowledge completion to the bootstrap.
+            IndexImages();
+            var plan = DefineStartup(fallback, standalone, offline);
+            plan.Run(StartupPhase.BeforePlugins);
+            if (!standalone) return;
+            StartupScenes.Subscribe(plan, SimpleMenu);
+            if (fallback && MelonLoader_OfflineAdvance(1) != 1)
+                throw new InvalidOperationException("Unexpected offline initialization stage.");
+            if (fallback) LoggerInstance.Msg("SCP:SL offline startup ready.");
         }
-        catch (Exception ex) when (!required)
+        catch (Exception ex) when (fallback)
         {
-            LoggerInstance.Warning($"Could not mark SCP:SL as modded. {ex.Message}");
+            try { MelonLogger.Error($"Unsupported offline startup: {ex}"); }
+            finally { Environment.Exit(78); }
         }
+        finally { images.Clear(); }
     }
 
-    private void EnsureOfflineMode(bool required)
+    private bool SetGameVersion((nint Major, nint Minor, nint Revision) fields)
     {
-        try
-        {
-            // Older builds initialize a readonly Args field instead of a lazy property cache.
-            nint? cache = FindStaticField("StartupArgs", "_argsCache", SzArrayType, false, "", "System");
-            nint field = cache ?? FindStaticField("StartupArgs", "Args", SzArrayType, true, "", "System")
-                ?? throw new MissingFieldException("Neither StartupArgs._argsCache nor StartupArgs.Args was found.");
-            nint type = il2cpp_field_get_type(field);
-            nint element = il2cpp_type_get_class_or_element_class(type);
-            if (element == 0 || il2cpp_type_get_type(il2cpp_class_get_type(element)) != StringType)
-                throw new InvalidOperationException("StartupArgs must contain a string array.");
+        var (major, minor, revision) = fields;
+        il2cpp_runtime_class_init(il2cpp_field_get_parent(major));
+        il2cpp_field_static_get_value(major, out byte x);
+        il2cpp_field_static_get_value(minor, out byte y);
+        il2cpp_field_static_get_value(revision, out byte z);
+        if ((x | y | z) == 0) return false;
 
-            nint owner = il2cpp_field_get_parent(field);
-            nint getter = cache.HasValue ? il2cpp_class_get_method_from_name(owner, "get_Args", 0) : 0;
-            if (cache.HasValue && (getter == 0 || il2cpp_method_is_instance(getter) != 0 ||
-                il2cpp_type_equals(il2cpp_method_get_return_type(getter), type) == 0))
-                throw new MissingMethodException("StartupArgs", "get_Args");
+        // VersionString can include a beta suffix. MelonGameVersion compares exact strings.
+        string version = FormattableString.Invariant($"{x}.{y}.{z}");
+        if (UnityInformationHandler.GameVersion != version)
+            typeof(UnityInformationHandler).GetProperty(nameof(UnityInformationHandler.GameVersion))
+                .SetValue(null, version);
+        LoggerInstance.Msg($"GameCore.Version: {version}");
+        return true;
+    }
 
-            // Let the game populate its cache before appending to it.
-            il2cpp_runtime_class_init(owner);
-            var args = ReadArgs(field, getter);
-            if (!HasNoAuth(args))
-            {
-                AppendNoAuth(field, element, args);
-                if (!HasNoAuth(ReadArgs(field, getter)))
-                    throw new InvalidOperationException("StartupArgs.Args did not retain -noauth.");
-            }
-            LoggerInstance.Msg("Verified -noauth in SCP:SL startup arguments.");
-        }
-        catch (Exception ex) when (!required)
+    private unsafe void MarkModded(nint field)
+    {
+        // Run the static initializer first so it cannot reset the declaration.
+        il2cpp_runtime_class_init(il2cpp_field_get_parent(field));
+        byte enabled = 1;
+        il2cpp_field_static_set_value(field, &enabled);
+        il2cpp_field_static_get_value(field, out byte value);
+        if (value != 1)
+            throw new InvalidOperationException("Modded flag did not persist.");
+        LoggerInstance.Msg("Marked SCP:SL as modded.");
+    }
+
+    private static (nint Field, nint Element, nint Getter) BindArguments(nint field, string getterName)
+    {
+        nint type = il2cpp_field_get_type(field);
+        nint element = il2cpp_type_get_class_or_element_class(type);
+        if (element == 0 || il2cpp_type_get_type(il2cpp_class_get_type(element)) != StringType)
+            throw new InvalidOperationException("StartupArgs must contain a string array.");
+
+        nint owner = il2cpp_field_get_parent(field);
+        nint getter = getterName != null ? Parameterless(owner, getterName) : 0;
+        if (getterName != null && (getter == 0 || il2cpp_method_is_instance(getter) != 0 ||
+            il2cpp_type_equals(il2cpp_method_get_return_type(getter), type) == 0))
+            throw new MissingMethodException("StartupArgs", getterName);
+        return (field, element, getter);
+    }
+
+    private void EnsureOfflineMode((nint Field, nint Element, nint Getter) fields)
+    {
+        var (field, element, getter) = fields;
+        // Let the game populate its cache before appending to it.
+        il2cpp_runtime_class_init(il2cpp_field_get_parent(field));
+        var args = ReadArgs(field, getter);
+        if (!HasNoAuth(args))
         {
-            LoggerInstance.Warning($"Could not ensure -noauth in SCP:SL startup arguments. {ex.Message}");
+            AppendNoAuth(field, element, args);
+            if (!HasNoAuth(ReadArgs(field, getter)))
+                throw new InvalidOperationException("StartupArgs.Args did not retain -noauth.");
         }
+        LoggerInstance.Msg("Verified -noauth in SCP:SL startup arguments.");
     }
 
     private static unsafe nint* Elements(nint array) => (nint*)((byte*)array + il2cpp_array_object_header_size());
@@ -184,46 +160,16 @@ internal sealed partial class ScpslModule : MelonModule
         }
     }
 
-    // The declaring assembly has changed between releases. Resolve by class and field.
-    private static unsafe nint? FindStaticField(string className, string fieldName, int expectedType, bool initOnly, params string[] namespaces)
+    private static nint? FindStaticField(nint owner, string fieldName, int expectedType, bool initOnly)
     {
-        nint domain = il2cpp_domain_get();
-        if (domain == 0)
-            throw new InvalidOperationException("IL2CPP is not initialized.");
-
+        nint field = il2cpp_class_get_field_from_name(owner, fieldName);
+        if (field == 0) return null;
         const FieldAttributes mask = FieldAttributes.Static | FieldAttributes.Literal | FieldAttributes.InitOnly;
         var flags = initOnly ? FieldAttributes.Static | FieldAttributes.InitOnly : FieldAttributes.Static;
-        nint? match = null;
-        bool found = false;
-        nint* assemblies = il2cpp_domain_get_assemblies(domain, out nuint count);
-        for (nuint i = 0; assemblies != null && i < count; i++)
-        {
-            nint image = assemblies[i] == 0 ? 0 : il2cpp_assembly_get_image(assemblies[i]);
-            if (image == 0)
-                continue;
-            foreach (string ns in namespaces)
-            {
-                nint owner = il2cpp_class_from_name(image, ns, className);
-                if (owner == 0)
-                    continue;
-                nint field = il2cpp_class_get_field_from_name(owner, fieldName);
-                if (field == 0)
-                    continue;
-                found = true;
-                if (il2cpp_field_get_parent(field) != owner || (il2cpp_field_get_flags(field) & mask) != flags)
-                    continue;
-                nint type = il2cpp_field_get_type(field);
-                if (type == 0 || il2cpp_type_get_type(type) != expectedType)
-                    continue;
-                if (match.HasValue && match != field)
-                    throw new AmbiguousMatchException($"Multiple static {className}.{fieldName} fields found.");
-                match = field;
-            }
-        }
-
-        if (found && !match.HasValue)
-            throw new InvalidOperationException($"Incompatible field {className}.{fieldName}.");
-        return match;
+        if (il2cpp_field_get_parent(field) != owner || (il2cpp_field_get_flags(field) & mask) != flags ||
+            il2cpp_type_get_type(il2cpp_field_get_type(field)) != expectedType)
+            throw new InvalidOperationException($"Incompatible field {fieldName}.");
+        return field;
     }
 
     private const string Library = "GameAssembly.dll";
@@ -243,7 +189,6 @@ internal sealed partial class ScpslModule : MelonModule
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe void il2cpp_field_static_set_value(nint field, void* value);
     [DllImport(Library, ExactSpelling = true)] private static extern nint il2cpp_type_get_class_or_element_class(nint type);
     [DllImport(Library, ExactSpelling = true)] private static extern nint il2cpp_class_get_type(nint owner);
-    [DllImport(Library, ExactSpelling = true)] private static extern nint il2cpp_class_get_method_from_name(nint owner, string name, int count);
     [DllImport(Library, ExactSpelling = true)] private static extern byte il2cpp_method_is_instance(nint method);
     [DllImport(Library, ExactSpelling = true)] private static extern nint il2cpp_method_get_return_type(nint method);
     [DllImport(Library, ExactSpelling = true)] private static extern byte il2cpp_type_equals(nint left, nint right);

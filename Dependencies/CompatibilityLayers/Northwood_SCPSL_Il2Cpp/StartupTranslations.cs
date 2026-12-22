@@ -1,13 +1,12 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 
 namespace MelonLoader.CompatibilityLayers;
 
-// 14.2.9 only. The generated game types are available after interop generation.
+// Generated game types are available after interop generation.
 internal static class StartupTranslations
 {
     private const string OldEnglish = "Translations/English (default)";
@@ -15,29 +14,45 @@ internal static class StartupTranslations
     private static Func<string, Il2CppStringArray> keys, fallbackKeys;
     [ThreadStatic] private static int itemLimit;
 
-    internal static void Prepare(Assembly game)
+    internal static void PrepareCatalog(Type reader)
     {
-        try
+        var path = reader.GetMethod("GetTranslationPath", Type.EmptyTypes);
+        var getPath = path.CreateDelegate<Func<string>>();
+        var loaded = reader.GetProperty("EverLoaded").GetMethod.CreateDelegate<Func<bool>>();
+        var refresh = reader.GetMethod("Refresh", Type.EmptyTypes).CreateDelegate<Action>();
+        if (getPath() is string selected && IsObsoleteEnglish(selected))
         {
             var patches = new HarmonyLib.Harmony("MelonLoader.SCPSL.StartupTranslations");
-            var reader = game.GetType("Il2Cpp.TranslationReader", true);
-            var path = reader.GetMethod("GetTranslationPath", Type.EmptyTypes);
-            if (path.Invoke(null, null) is string selected && IsObsoleteEnglish(selected))
-                patches.Patch(path, postfix: new HarmonyMethod(typeof(StartupTranslations), nameof(ResolveEnglish)));
-
-            // Death reasons can initialize before the first translation scene callback.
-            if (!(bool)reader.GetProperty("EverLoaded").GetValue(null))
-                reader.GetMethod("Refresh", Type.EmptyTypes).Invoke(null, null);
-
-            var items = game.GetType("Il2CppInventorySystem.Items.ItemTranslationReader", true);
-            keys = reader.GetMethod("GetKeys").CreateDelegate<Func<string, Il2CppStringArray>>();
-            fallbackKeys = reader.GetMethod("GetFallbackKeys").CreateDelegate<Func<string, Il2CppStringArray>>();
-            patches.Patch(items.GetMethod("ReloadTranslations", Type.EmptyTypes),
-                new HarmonyMethod(typeof(StartupTranslations), nameof(BeginItems)),
-                finalizer: new HarmonyMethod(typeof(StartupTranslations), nameof(EndItems)));
-            patches.Patch(reader.GetMethod("TryGet"), new HarmonyMethod(typeof(StartupTranslations), nameof(CheckItemRow)));
+            patches.Patch(path, postfix: new HarmonyMethod(typeof(StartupTranslations), nameof(ResolveEnglish)));
         }
-        catch (Exception ex) { MelonDebug.Msg($"Skipping SCP:SL translation setup. {ex.GetBaseException().Message}"); }
+
+        // Death reasons can initialize before the first translation scene callback.
+        if (!loaded())
+            refresh();
+    }
+
+    internal static void PrepareItems(Type reader, Type items)
+    {
+        var reload = items.GetMethod("ReloadTranslations", Type.EmptyTypes);
+        var get = reader.GetMethod("TryGet", [typeof(string), typeof(int), typeof(string).MakeByRefType()]);
+        if (reload?.IsStatic != true || reload.ReturnType != typeof(void) ||
+            get?.IsStatic != true || get.ReturnType != typeof(bool))
+            throw new MissingMethodException("Unrecognized item translation API.");
+
+        keys = reader.GetMethod("GetKeys", [typeof(string)]).CreateDelegate<Func<string, Il2CppStringArray>>();
+        fallbackKeys = reader.GetMethod("GetFallbackKeys", [typeof(string)]).CreateDelegate<Func<string, Il2CppStringArray>>();
+        var patches = new HarmonyLib.Harmony("MelonLoader.SCPSL.StartupTranslations.Items");
+        try
+        {
+            patches.Patch(reload, new HarmonyMethod(typeof(StartupTranslations), nameof(BeginItems)),
+                finalizer: new HarmonyMethod(typeof(StartupTranslations), nameof(EndItems)));
+            patches.Patch(get, new HarmonyMethod(typeof(StartupTranslations), nameof(CheckItemRow)));
+        }
+        catch
+        {
+            patches.UnpatchSelf();
+            throw;
+        }
     }
 
     // An empty directory or one with just backup copies can shadow the real catalog.

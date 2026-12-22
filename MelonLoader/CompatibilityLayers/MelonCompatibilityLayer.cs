@@ -43,6 +43,8 @@ namespace MelonLoader
             foreach (var m in _allLayers)
             {
                 m.moduleGC = MelonModule.Load(m);
+                if (m.moduleGC == null)
+                    continue;
                 MelonDebug.Msg($"Compatibility Layer Loaded: {m.fullPath}");
             }
         }

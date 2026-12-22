@@ -12,16 +12,12 @@ internal static class FacilityLoading
     // Separate lifetime from StartupLoading, whose patches end before the menu.
     private static readonly HarmonyLib.Harmony Patches = new("MelonLoader.SCPSL.FacilityLoading");
 
-    internal static void Install()
+    internal static void Install(Type operation)
     {
-        try
-        {
-            var operation = Assembly.Load("Il2CppNorthwood.SCPSL")
-                .GetType("Il2CppNetworkSceneManagement.FacilityLoadingOperationBase", true);
-            Patches.Patch(operation.GetMethod("InitOperation", Type.EmptyTypes),
-                postfix: new HarmonyMethod(typeof(FacilityLoading), nameof(QueueWind)));
-        }
-        catch (Exception ex) { MelonDebug.Msg($"Skipping SCP:SL facility preloading. {ex.GetBaseException().Message}"); }
+        var init = operation.GetMethod("InitOperation", Type.EmptyTypes);
+        if (init?.IsStatic != false || init.ReturnType != typeof(void) || init.IsAbstract)
+            throw new MissingMethodException("Unrecognized facility loading API.");
+        Patches.Patch(init, postfix: new HarmonyMethod(typeof(FacilityLoading), nameof(QueueWind)));
     }
 
     // Both clips are already resident in the menu. Resolve them afresh on

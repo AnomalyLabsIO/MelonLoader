@@ -13,6 +13,16 @@ internal static class Il2CppHandler
     private static Il2CppLib il2cpp = null!;
     private static bool il2cppInitDone;
     private static bool invokeStarted;
+#if WINDOWS
+    // A standalone player can require offline setup before Unity resumes.
+    // -1 = ordinary launch, 0 = armed, 1 = layer ready, 2 = plugin gate, 3 = core ready.
+    private static int startupStage = -1;
+
+    [UnmanagedCallersOnly(EntryPoint = "MelonLoader_OfflineAdvance")]
+    private static int Advance(int next) =>
+        next is >= 0 and <= 3 && System.Threading.Interlocked.CompareExchange(
+            ref startupStage, next, next - 1) == next - 1 ? 1 : 0;
+#endif
 
     private static readonly Il2CppLib.InitFn Il2CPPInitDetourFn = InitDetour;
     private static readonly Il2CppLib.RuntimeInvokeFn InvokeDetourFn = InvokeDetour;
@@ -28,6 +38,10 @@ internal static class Il2CppHandler
         if (il2cppLib is null)
         {
             Core.Logger.Error("Could not load il2cpp");
+#if WINDOWS
+            if (startupStage >= 0)
+                Environment.Exit(78);
+#endif
             return;
         }
 
@@ -45,6 +59,13 @@ internal static class Il2CppHandler
         var domain = il2cpp.Init(a);
 
         DotnetHandler.Initialize();
+#if WINDOWS
+        if (startupStage is >= 0 and < 3)
+        {
+            Core.Logger.Error("Required offline startup did not finish. Stopping before Unity resumes.");
+            Environment.Exit(78);
+        }
+#endif
         il2cppInitDone = true;
 
         return domain;

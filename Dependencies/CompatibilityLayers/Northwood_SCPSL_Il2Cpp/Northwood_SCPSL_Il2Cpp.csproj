@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <TargetFramework>$(DotNetTarget)</TargetFramework>
         <RootNamespace>MelonLoader.CompatibilityLayers</RootNamespace>
@@ -10,6 +10,7 @@
     <ItemGroup>
         <Reference Include="Il2Cppmscorlib" HintPath="..\..\SupportModules\Il2Cpp\Libs\Il2Cppmscorlib.dll" Private="false" />
         <Reference Include="UnityEngine.CoreModule" HintPath="..\..\SupportModules\Il2Cpp\Libs\UnityEngine.CoreModule.dll" Private="false" />
+        <PackageReference Include="AssetsTools.NET" Version="$(AssetToolsVersion)" ExcludeAssets="Runtime" />
         <PackageReference Include="AssetRipper.Primitives" Version="$(AssetRipperVersion)" ExcludeAssets="Runtime" />
         <PackageReference Include="HarmonyX" Version="$(HarmonyXVersion)" ExcludeAssets="Runtime" />
         <PackageReference Include="Iced" Version="$(IcedVersion)" ExcludeAssets="Runtime" />

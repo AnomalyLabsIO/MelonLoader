@@ -7,7 +7,18 @@ typedef struct { int flags, type; } Field;
 typedef struct { int inherited; Field field; } Owner;
 static Owner other, target;
 static Owner *assemblies[] = { NULL, &other, &target };
-static int trace, initialized;
+static int trace, initialized, fallback_probes, acknowledged;
+API int fallback_calls(void) { return fallback_probes; }
+API int MelonLoader_OfflineAdvance(int stage)
+{
+    if (stage == 1 && acknowledged == 0)
+        acknowledged = 1;
+    else if (stage == 2 && acknowledged == 1)
+        acknowledged = 2;
+    else
+        return 0;
+    return 1;
+}
 
 enum { V14, V15, NO_REVISION, WRONG_BYTE, MUTABLE, SPLIT, AMBIGUOUS, ZERO };
 static Owner version, alternate;
@@ -68,7 +79,7 @@ API int args_ok(void)
 
 API void configure(int flags, int type, int inherited, int duplicate, int ready)
 {
-    trace = 0;
+    trace = fallback_probes = 0;
     initialized = ready;
     target.field.flags = flags;
     target.field.type = type;
@@ -99,7 +110,17 @@ API Owner *il2cpp_class_from_name(Owner *image, const char *ns, const char *name
     }
     if (!strcmp(name, "StartupArgs") && !strcmp(ns, mode == WARM || mode == WARM_APPEND ? "System" : ""))
         return image == &target ? &startup : (mode == DUPLICATE ? &second : NULL);
-    return !*ns && !strcmp(name, "CustomNetworkManager") ? image : NULL;
+    if (!*ns && !strcmp(name, "CustomNetworkManager"))
+        return image == &target || other.field.flags ? image : NULL;
+
+    if (!strcmp(name, "LauncherCommunicator") || !strcmp(name, "CentralServer") || !strcmp(name, "CentralAuthManager"))
+        fallback_probes++;
+    if (image != &target) return NULL;
+    if (!*ns && (!strcmp(name, "NativeHttp") || !strcmp(name, "LauncherCommunicator") || !strcmp(name, "CentralServer")))
+        return &target;
+    if (!strcmp(ns, "CentralAuth") && !strcmp(name, "CentralAuthManager")) return &target;
+    if (!strcmp(ns, "Utils.Http.SDR") && !strcmp(name, "SteamDatagramRelayHandler")) return &target;
+    return NULL;
 }
 API Field *il2cpp_class_get_field_from_name(Owner *owner, const char *name)
 {
@@ -153,6 +174,11 @@ API void il2cpp_field_static_get_value(Field *field, void *value)
             version_case == V14 ? (field == &major ? 14 : field == &minor ? 2 : 9) : field == &major ? 15 : 0);
         return;
     }
+    if (field == &target.field)
+    {
+        *(unsigned char *)value = trace == 123 ? 1 : 0;
+        return;
+    }
     if (mode < DIRECT || field != &startup.field || !args_initialized) invalid = 1;
     reads++;
     *(Array **)value = cache;
@@ -173,10 +199,15 @@ API void il2cpp_field_static_set_value(Field *field, void *value)
     trace = trace * 10 + (field == &target.field && *(unsigned char *)value == 1 ? 3 : 9);
 }
 
-API Owner *il2cpp_class_get_method_from_name(Owner *owner, const char *name, int count)
+API Owner *il2cpp_class_get_methods(Owner *owner, void **iterator)
 {
-    return mode < DIRECT && owner == &startup && !strcmp(name, "get_Args") && count == 0 ? owner : NULL;
+    if (*iterator || mode >= DIRECT || owner != &startup) return NULL;
+    *iterator = owner;
+    return owner;
 }
+API unsigned il2cpp_method_get_param_count(Owner *method) { return method != &startup; }
+API const char *il2cpp_method_get_name(Owner *method) { return method == &startup ? "get_Args" : ""; }
+API unsigned char il2cpp_method_is_generic(Owner *method) { return method != &startup; }
 API unsigned char il2cpp_method_is_instance(Owner *method) { return method != &startup; }
 API int *il2cpp_method_get_return_type(Owner *method) { return mode == WRONG_GETTER ? &element.field.type : &method->field.type; }
 API unsigned char il2cpp_type_equals(int *a, int *b) { return *a == *b; }

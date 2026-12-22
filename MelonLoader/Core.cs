@@ -115,6 +115,13 @@ namespace MelonLoader
 
             Environment.SetEnvironmentVariable("IL2CPP_INTEROP_DATABASES_LOCATION", MelonEnvironment.Il2CppAssembliesDirectory);
             _success = Il2CppAssemblyGenerator.Configure();
+#if WINDOWS && X64
+            if (BootstrapInterop.OfflineRequired && !Il2CppAssemblyGenerator.BeforePlugins)
+            {
+                MelonLogger.Error("Offline startup requires verified interop assemblies before plugins.");
+                return 1;
+            }
+#endif
             if (!_success)
                 return 1;
             if (!Il2CppAssemblyGenerator.BeforePlugins)
@@ -193,6 +200,10 @@ namespace MelonLoader
 #endif
 
             MelonCompatibilityLayer.LoadModules();
+#if NET6_0_OR_GREATER && WINDOWS && X64
+            if (BootstrapInterop.OfflineRequired)
+                BootstrapInterop.RequireStage(2);
+#endif
 
             bHapticsManager.Connect(Properties.BuildInfo.Name, UnityInformationHandler.GameName);
 

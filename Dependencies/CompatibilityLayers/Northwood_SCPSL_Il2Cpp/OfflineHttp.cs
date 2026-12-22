@@ -23,45 +23,30 @@ internal sealed partial class ScpslModule
         private static Bindings* fields;
         private static nint config, emptyOutput;
 
-        internal static void Install(string assemblyName)
-        {
-            try
-            {
-                // Upstream regenerates wrappers after loading compatibility layers. Calling
-                // Il2CppInterop.Runtime.IL2CPP here can lock the previous Il2Cppmscorlib.dll.
-                nint assembly = il2cpp_domain_assembly_open(il2cpp_domain_get(), assemblyName);
-                nint image = assembly == 0 ? 0 : il2cpp_assembly_get_image(assembly);
-                if (image == 0)
-                    throw new TypeLoadException(assemblyName);
-                nint http = il2cpp_class_from_name(image, "", "NativeHttp");
-                nint relay = il2cpp_class_from_name(image, "Utils.Http.SDR", "SteamDatagramRelayHandler");
-                nint news = il2cpp_class_from_name(image, "", "NewsLoader");
-                Install(http, relay, news);
-            }
-            catch (Exception ex)
-            {
-                MelonLogger.Warning($"Could not prepare offline SCP:SL HTTP. {ex.GetBaseException().Message}");
-            }
-        }
-
-        internal static void Install(nint http, nint relay, nint news)
+        internal static Action Prepare(nint http, nint relay, nint news)
         {
             nint init = Method(http, ".cctor", IL2CPP_TYPE_VOID);
             nint canUse = Method(relay, "get_CanUseSDR", IL2CPP_TYPE_BOOLEAN);
-            nint next = Method(NestedType(news, "<_Request>d__", iteratorType: true), "MoveNext", IL2CPP_TYPE_BOOLEAN, instance: true);
+            nint next = news == 0 ? 0 : Method(NestedType(news, "<_Request>d__", iteratorType: true), "MoveNext", IL2CPP_TYPE_BOOLEAN, instance: true);
+            if (init == canUse || init == next || canUse == next)
+                throw new InvalidOperationException("Unexpected shared HTTP method.");
             PrepareBindings(http);
+            return () => Install(http, init, canUse, next);
+        }
 
+        private static void Install(nint http, nint init, nint canUse, nint next)
+        {
             // This getter is shared by HTTP route selection and the relay's exception
             // handler. Do not dispatch requests through the alternate transport.
             var route = new NativeHook<CanUseRelay>(canUse, (nint)(delegate* unmanaged<nint, byte>)&Offline);
             // Keep NewsLoader.Start's UI setup. Its request iterator passes an
             // empty feed to a parser that expects at least one article.
-            var request = new NativeHook<MoveNext>(next, (nint)(delegate* unmanaged<nint, nint, byte>)&SkipNews);
+            var request = next == 0 ? null : new NativeHook<MoveNext>(next, (nint)(delegate* unmanaged<nint, nint, byte>)&SkipNews);
             var initializer = new NativeHook<Initialize>(init, (nint)(delegate* unmanaged<nint, void>)&InitializeOffline);
             try
             {
                 Attach(route);
-                Attach(request);
+                if (request != null) Attach(request);
                 Attach(initializer);
                 il2cpp_runtime_class_init(http);
                 if (fields->NativeConfig != config)
@@ -72,7 +57,7 @@ internal sealed partial class ScpslModule
                 initializer.Detach();
                 if (fields->NativeConfig != config)
                 {
-                    request.Detach();
+                    request?.Detach();
                     route.Detach();
                 }
             }
@@ -102,10 +87,44 @@ internal sealed partial class ScpslModule
                     (Il2CppTypeEnum)il2cpp_type_get_type(il2cpp_field_get_type(field)) is not
                         (IL2CPP_TYPE_PTR or IL2CPP_TYPE_I or IL2CPP_TYPE_FNPTR))
                     throw new MissingFieldException("NativeHttp", slot.Name);
+                RequireType(field, slot.Name switch
+                {
+                    nameof(Bindings.Module) => "System.Void*",
+                    nameof(Bindings.NativeConfig) => "NativeHttp.Config*",
+                    _ => "System.IntPtr"
+                });
             }
             CheckSize("Result", sizeof(Result));
             CheckSize("AsyncResult", sizeof(AsyncResult));
             CheckSize("Config", ConfigSize);
+            nint result = NestedType(http, "Result");
+            nint asyncResult = NestedType(http, "AsyncResult");
+            nint settings = NestedType(http, "Config");
+            CheckMember(result, "Code", 0, IL2CPP_TYPE_I4);
+            Pointer(result, "Output", 8, "NativeHttp.LpString*");
+            CheckMember(asyncResult, "Result", 0, IL2CPP_TYPE_VALUETYPE, result);
+            Pointer(asyncResult, "Handle", 16, "System.Void*");
+            Pointer(settings, "CurlVersion", 0, "System.SByte*");
+            Pointer(settings, "Proxy", 24, "System.SByte*");
+            Pointer(settings, "ProxyBypass", 32, "System.SByte*");
+
+            // Generated wrappers erase pointer targets. Check the native metadata.
+            static void Pointer(nint owner, string name, int offset, string expected)
+            {
+                CheckMember(owner, name, offset, IL2CPP_TYPE_PTR);
+                RequireType(il2cpp_class_get_field_from_name(owner, name), expected);
+            }
+
+            static void RequireType(nint field, string expected)
+            {
+                nint text = il2cpp_type_get_name(il2cpp_field_get_type(field));
+                try
+                {
+                    if (Marshal.PtrToStringUTF8(text) != expected)
+                        throw new TypeLoadException($"Expected NativeHttp field type {expected}.");
+                }
+                finally { il2cpp_free(text); }
+            }
             fields = (Bindings*)il2cpp_class_get_static_field_data(http);
             if (fields == null || fields->Module != 0 || fields->NativeConfig != 0)
                 throw new InvalidOperationException("NativeHttp is not awaiting initialization.");
@@ -183,7 +202,5 @@ internal sealed partial class ScpslModule
         // All requests share the same immutable empty output.
         [UnmanagedCallersOnly]
         private static void Release(nint output) { }
-
-        [DllImport(Library, ExactSpelling = true)] private static extern nint il2cpp_domain_assembly_open(nint domain, string name);
     }
 }

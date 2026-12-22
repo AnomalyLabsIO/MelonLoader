@@ -8,7 +8,7 @@ using UnityEngine;
 namespace MelonLoader.CompatibilityLayers;
 
 // Let the shipped PreLoader paint and keep ticking before SimpleMenu.Start queues the
-// next scenes. Keep the game's entire settings scan and its original Init subscription.
+// next scenes. Keep the game's settings initializer and its original Init subscription.
 internal static class StartupLoading
 {
     private const string Database = "FastResources/FastResources";
@@ -26,49 +26,19 @@ internal static class StartupLoading
     private static bool Pending => phase is Phase.FirstFrame or Phase.Loading;
     private static int lastSecond;
 
-    internal static void OnSceneLoaded(int index, string name)
+    private static int preloaderIndex;
+
+    internal static void Begin(int index, Behaviour preloader, Type bar, Type connectors, Type database)
     {
-        if (index != 0 || name != "PreLoader" ||
-            Array.IndexOf(Environment.GetCommandLineArgs(), "--melonloader.no-preload") >= 0)
-            return;
-
-        // 14.2.9 streams the heavy meshes and textures during PreLoader already.
-        // Give each scene its own scoped override so later settings still win.
-        bool legacy = ScpslModule.Is1429;
-        if (legacy)
-            PrepareUploads();
-        MelonEvents.OnSceneWasLoaded.Subscribe(PrepareMenu, int.MinValue, unsubscribeOnFirstInvocation: true);
-        bool split = ScpslModule.Is1500;
-        if (!split && !legacy)
-            return;
-
-        if (split && Environment.GetEnvironmentVariable("SCPSL_PRELOAD_WIND") == "1")
-            FacilityLoading.Install();
-
         try
         {
-            var game = Assembly.Load(split ? "Il2CppNorthwood.SCPSL" : "Assembly-CSharp");
-            if (split)
-                SceneInitialization.Prepare(game);
-            else
-                StartupTranslations.Prepare(game);
-            var simple = game.GetType("Il2Cpp.SimpleMenu", true);
-            var bar = game.GetType("Il2Cpp.LauncherAssetScanProgressBar", true);
-            var connectors = game.GetType("Il2CppMapGeneration.RoomConnectors.RoomConnectorDistributorSettings", true);
-            var find = typeof(UnityEngine.Object).GetMethod("FindObjectOfType", Type.EmptyTypes);
-            var preloader = (Behaviour)find.MakeGenericMethod(simple).Invoke(null, null);
-            if (preloader == null || !preloader.enabled || !(bool)simple.GetProperty("isPreloader").GetValue(preloader))
-            {
-                SceneInitialization.InstallPending(all: true);
-                return;
-            }
-
+            preloaderIndex = index;
             menu = preloader;
-            start = BindRequest(Il2CppType.From(game.GetType("Il2CppFastResources.FastResourcesDatabase", true)));
+            start = BindRequest(Il2CppType.From(database));
             setText = bar.GetProperty("Text").SetMethod.CreateDelegate<Action<string>>();
             setProgress = bar.GetProperty("Progress").SetMethod.CreateDelegate<Action<float>>();
             var load = connectors.GetMethod("LoadSettingsFromResources");
-            loadSettings = load.CreateDelegate<Action>();
+            loadSettings = ConnectorResources.Wrap(load.CreateDelegate<Action>());
 
             // A mod can request a template or register network prefabs before the menu.
             var ensure = new HarmonyMethod(typeof(StartupLoading), nameof(EnsureSettings));
@@ -77,6 +47,7 @@ internal static class StartupLoading
             Patches.Patch(load, new HarmonyMethod(typeof(StartupLoading), nameof(DelaySettings)));
             MelonEvents.OnUpdate.Subscribe(Update, int.MinValue);
             MelonEvents.OnSceneWasUnloaded.Subscribe(OnUnload);
+            SceneInitialization.Prepare(menu.GetType().Assembly);
             phase = Phase.Armed;
         }
         catch (Exception ex) { Finish(ex); }
@@ -84,13 +55,7 @@ internal static class StartupLoading
 
     // The first Loader streams menu textures and meshes. Its 4 MB upload buffer
     // leaves the scene at 90% for seconds even after activation is allowed.
-    private static void PrepareMenu(int index, string name)
-    {
-        if (index == 1 && name == "Loader")
-            PrepareUploads();
-    }
-
-    private static void PrepareUploads()
+    internal static void PrepareUploads()
     {
         try
         {
@@ -227,7 +192,7 @@ internal static class StartupLoading
 
     private static void OnUnload(int index, string name)
     {
-        if (index == 0 && name == "PreLoader")
+        if (index == preloaderIndex)
             Finish();
     }
 
