@@ -268,9 +268,9 @@ Pass the loaded Bootstrap DLL's handle and the handle of the game's loaded `Unit
 
 ### SCP:SL on Windows x64
 
-The custom player supplies `SCPSL_GAME_VERSION` and `SCPSL_METADATA_VERSION` in the process environment after validating its patch receipt. MelonLoader uses the first value for the Northwood/SCPSL game version before loading plugins. The second selects the metadata header for Cpp2IL's temporary parser input. Unity reads the original `global-metadata.dat` and `globalgamemanagers`.
+The custom player supplies `SCPSL_METADATA_VERSION` after validating its patch receipt. It selects the metadata header for Cpp2IL's temporary parser input. Unity reads the original `global-metadata.dat` and `globalgamemanagers`.
 
-The `Northwood_SCPSL_Il2Cpp` compatibility layer marks the game as modded during pre-initialization. This build includes the version and shutdown repairs, so the separate `SCPSL.ML.Bootstrap` plugin is unnecessary.
+The `Northwood_SCPSL_Il2Cpp` compatibility layer reads the numeric fields of `GameCore.Version` through IL2CPP before plugin and mod registration. Its log line can correct a stale or unknown Unity version label in the startup banner. This is the only feature active with the upstream proxy. With the standalone bootstrap the layer also marks the game as modded and runs the startup hooks. The separate `SCPSL.ML.Bootstrap` plugin is unnecessary.
 
 ---
 

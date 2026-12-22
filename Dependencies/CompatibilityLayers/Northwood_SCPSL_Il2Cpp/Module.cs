@@ -5,25 +5,64 @@ using MelonLoader.InternalUtils;
 using MelonLoader.Modules;
 
 [assembly: MelonLoader.PatchShield]
+[assembly: AssemblyMetadata("SCPSL.GameVersion", "GameCore.Version")]
 
 namespace MelonLoader.CompatibilityLayers;
 
 internal sealed class ScpslModule : MelonModule
 {
     private const string NoAuth = "-noauth";
-    private const int BooleanType = 0x02, StringType = 0x0e, SzArrayType = 0x1d;
+    private const int BooleanType = 0x02, ByteType = 0x05, StringType = 0x0e, SzArrayType = 0x1d;
 
     internal static bool Is1429 => UnityInformationHandler.GameVersion == "14.2.9" &&
         UnityInformationHandler.EngineVersion.ToString() == "6000.0.43f1";
 
     public override void OnInitialize()
     {
-        if (OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
+        if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.X64)
+            return;
+
+        // IL2CPP is ready here. OnPreInitialization is too late for plugin version checks.
+        SetGameVersion();
+        // Only the standalone player loads this bootstrap. Keep the proxy path version-only.
+        if (GetModuleHandleW("MelonLoader.Bootstrap.dll") == 0)
+            return;
+
+        MelonEvents.OnPreInitialization.Subscribe(MarkModded);
+        MelonEvents.OnPreInitialization.Subscribe(EnsureOfflineMode);
+        MelonEvents.OnSceneWasLoaded.Subscribe(StartupLoading.OnSceneLoaded, int.MinValue, unsubscribeOnFirstInvocation: true);
+    }
+
+    private void SetGameVersion()
+    {
+        try
         {
-            MelonEvents.OnPreInitialization.Subscribe(MarkModded);
-            MelonEvents.OnPreInitialization.Subscribe(EnsureOfflineMode);
-            MelonEvents.OnSceneWasLoaded.Subscribe(StartupLoading.OnSceneLoaded, int.MinValue, unsubscribeOnFirstInvocation: true);
+            nint major = Field("Major"), minor = Field("Minor"), revision = Field("Revision");
+            nint owner = il2cpp_field_get_parent(major);
+            if (il2cpp_field_get_parent(minor) != owner || il2cpp_field_get_parent(revision) != owner)
+                throw new AmbiguousMatchException("Version fields belong to different classes.");
+
+            il2cpp_runtime_class_init(owner);
+            il2cpp_field_static_get_value(major, out byte x);
+            il2cpp_field_static_get_value(minor, out byte y);
+            il2cpp_field_static_get_value(revision, out byte z);
+            if ((x | y | z) == 0)
+                throw new InvalidOperationException("Version fields were not initialized.");
+
+            // VersionString can include a beta suffix. MelonGameVersion compares exact strings.
+            string version = FormattableString.Invariant($"{x}.{y}.{z}");
+            if (UnityInformationHandler.GameVersion != version)
+                typeof(UnityInformationHandler).GetProperty(nameof(UnityInformationHandler.GameVersion))
+                    .SetValue(null, version);
+            LoggerInstance.Msg($"GameCore.Version: {version}");
         }
+        catch (Exception ex)
+        {
+            LoggerInstance.Warning($"Could not set the game version from GameCore.Version. {ex.Message}");
+        }
+
+        static nint Field(string name) => FindStaticField("Version", name, ByteType, true, "GameCore")
+            ?? throw new MissingFieldException("GameCore.Version", name);
     }
 
     private unsafe void MarkModded()
@@ -127,7 +166,6 @@ internal sealed class ScpslModule : MelonModule
         }
     }
 
-    // Pre-initialization runs after il2cpp_init but before interop assembly generation.
     // The declaring assembly has changed between releases. Resolve by class and field.
     private static unsafe nint? FindStaticField(string className, string fieldName, int expectedType, bool initOnly, params string[] namespaces)
     {
@@ -171,6 +209,7 @@ internal sealed class ScpslModule : MelonModule
     }
 
     private const string Library = "GameAssembly.dll";
+    [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)] private static extern nint GetModuleHandleW(string name);
     [DllImport(Library, ExactSpelling = true)] private static extern nint il2cpp_domain_get();
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe nint* il2cpp_domain_get_assemblies(nint domain, out nuint size);
     [DllImport(Library, ExactSpelling = true)] private static extern nint il2cpp_assembly_get_image(nint assembly);
@@ -182,6 +221,7 @@ internal sealed class ScpslModule : MelonModule
     [DllImport(Library, ExactSpelling = true)] private static extern int il2cpp_type_get_type(nint type);
     [DllImport(Library, ExactSpelling = true)] private static extern void il2cpp_runtime_class_init(nint owner);
     [DllImport(Library, ExactSpelling = true)] private static extern void il2cpp_field_static_get_value(nint field, out nint value);
+    [DllImport(Library, ExactSpelling = true)] private static extern void il2cpp_field_static_get_value(nint field, out byte value);
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe void il2cpp_field_static_set_value(nint field, void* value);
     [DllImport(Library, ExactSpelling = true)] private static extern nint il2cpp_type_get_class_or_element_class(nint type);
     [DllImport(Library, ExactSpelling = true)] private static extern nint il2cpp_class_get_type(nint owner);

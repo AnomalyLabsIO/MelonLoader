@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -62,16 +61,6 @@ namespace MelonLoader.InternalUtils
 
             if (EngineVersion == UnityVersion.MinVersion)
                 EngineVersion = ReadVersionFallback(gameDataPath);
-
-            // Older SCP:SL builds can have a readable but stale bundleVersion.
-            if (GameDeveloper == "Northwood" && GameName == "SCPSL" &&
-                Environment.GetEnvironmentVariable("SCPSL_GAME_VERSION") is string version)
-            {
-                var parts = version.Split('.');
-                if (parts.Length == 3 && parts.All(p => p.Length <= 3 &&
-                    byte.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out _)))
-                    GameVersion = version;
-            }
 
             if (string.IsNullOrEmpty(GameDeveloper))
                 GameDeveloper = DefaultInfo;

@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using MelonLoader;
 using MelonLoader.CompatibilityLayers;
+using MelonLoader.InternalUtils;
 
 // Bind only the synthetic DLL built beside this test.
 var fixture = NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory, "GameAssembly.dll"));
@@ -13,13 +14,40 @@ NativeLibrary.SetDllImportResolver(typeof(ScpslModule).Assembly,
 static extern void Configure(FieldAttributes flags, int type, int inherited, int duplicate, int ready);
 [DllImport("GameAssembly.dll", EntryPoint = "configure_args")] static extern void ConfigureArgs(ArgsCase scenario);
 [DllImport("GameAssembly.dll", EntryPoint = "args_ok")] static extern int ArgsOk();
+[DllImport("GameAssembly.dll", EntryPoint = "configure_version")] static extern void ConfigureVersion(VersionCase scenario);
 
 var module = new ScpslModule();
-module.OnInitialize();
-if (Calls() != 0 || MelonEvents.OnPreInitialization.Callback == null ||
+void CheckVersion(VersionCase scenario, string initial, string expected = null, bool ready = true)
+{
+    Configure(0, 0, 0, 0, ready ? 1 : 0);
+    ConfigureVersion(scenario);
+    UnityInformationHandler.Reset(initial);
+    var results = module.LoggerInstance.Results;
+    results.Clear();
+    module.OnInitialize();
+    if (UnityInformationHandler.GameVersion != (expected ?? initial) || !results.SequenceEqual(new[] { expected != null }))
+        throw new Exception($"Incorrect version for {scenario}: {UnityInformationHandler.GameVersion}");
+    Console.WriteLine($"PASS {scenario} version from {initial} to {UnityInformationHandler.GameVersion} (runtime ready: {ready})");
+}
+
+CheckVersion(VersionCase.V14, "14.1.0", "14.2.9");
+CheckVersion(VersionCase.V15, "UNKNOWN", "15.0.0");
+CheckVersion(VersionCase.V15, "15.0.0", "15.0.0");
+CheckVersion(VersionCase.V15, "UNKNOWN", ready: false);
+foreach (var invalid in Enum.GetValues<VersionCase>().Skip(2))
+    CheckVersion(invalid, "14.2.9");
+if (MelonEvents.OnPreInitialization.Callback != null || MelonEvents.OnSceneWasLoaded.Callback != null)
+    throw new Exception("Proxy loader unexpectedly registered standalone callbacks");
+Console.WriteLine("PASS proxy loader runs version detection only");
+
+string bootstrap = Path.Combine(AppContext.BaseDirectory, "MelonLoader.Bootstrap.dll");
+File.Copy(Path.Combine(AppContext.BaseDirectory, "GameAssembly.dll"), bootstrap, overwrite: true);
+NativeLibrary.Load(bootstrap);
+CheckVersion(VersionCase.V14, "UNKNOWN", "14.2.9");
+if (!ScpslModule.Is1429 || MelonEvents.OnPreInitialization.Callback == null ||
     MelonEvents.OnSceneWasLoaded.Callback != StartupLoading.OnSceneLoaded)
     throw new Exception("Expected deferred initialization");
-Console.WriteLine("PASS compatibility layer defers startup work until its runtime callbacks");
+Console.WriteLine("PASS standalone has the correct version before its startup callbacks");
 
 const FieldAttributes writable = FieldAttributes.Public | FieldAttributes.Static;
 void Check(string name, bool success = false, FieldAttributes flags = writable,
@@ -27,7 +55,7 @@ void Check(string name, bool success = false, FieldAttributes flags = writable,
     string gameVersion = "15.0.0")
 {
     Configure(flags, type, inherited, duplicate, ready);
-    MelonLoader.InternalUtils.UnityInformationHandler.GameVersion = gameVersion;
+    UnityInformationHandler.Reset(gameVersion);
     ConfigureArgs(argsCase);
     var results = module.LoggerInstance.Results;
     results.Clear();
@@ -70,6 +98,7 @@ Check("14.2.9 preserves existing offline argument", success: true, argsCase: Arg
 Check("14.2.9 rejects a literal Args field", success: true, argsCase: ArgsCase.DirectLiteral, gameVersion: "14.2.9");
 Check("14.2.9 detects an ignored Args write", success: true, argsCase: ArgsCase.DirectIgnored, gameVersion: "14.2.9");
 
+enum VersionCase { V14, V15, MissingRevision, WrongByte, Mutable, Split, Ambiguous, Zero }
 enum ArgsCase { Lazy, Warm, Empty, Missing, WrongElement, GetterError, StringError, IgnoredWrite, Duplicate, WarmAppend,
     WrongGetter, Both, ReadOnlyCache, Direct, DirectWarm, DirectLiteral, DirectIgnored }
 
@@ -77,7 +106,8 @@ namespace MelonLoader.InternalUtils
 {
     internal static class UnityInformationHandler
     {
-        public static string GameVersion;
+        public static string GameVersion { get; private set; }
+        internal static void Reset(string version) => GameVersion = version;
         public static string EngineVersion => GameVersion is "14.2.7" or "14.2.9" ? "6000.0.43f1" : "6000.4.11f1";
     }
 }

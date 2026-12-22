@@ -9,6 +9,21 @@ static Owner other, target;
 static Owner *assemblies[] = { NULL, &other, &target };
 static int trace, initialized;
 
+enum { V14, V15, NO_REVISION, WRONG_BYTE, MUTABLE, SPLIT, AMBIGUOUS, ZERO };
+static Owner version, alternate;
+static Field major, minor, revision, duplicate_major;
+static int version_case, version_ready;
+
+API void configure_version(int scenario)
+{
+    version_case = scenario;
+    version_ready = 0;
+    major.flags = minor.flags = revision.flags = duplicate_major.flags = 0x36;
+    major.type = minor.type = revision.type = duplicate_major.type = 0x05;
+    if (scenario == WRONG_BYTE) minor.type = 8;
+    if (scenario == MUTABLE) revision.flags = 0x16;
+}
+
 enum { LAZY, WARM, EMPTY, MISSING, WRONG_ELEMENT, GETTER_ERROR, STRING_ERROR, IGNORED_WRITE, DUPLICATE, WARM_APPEND, WRONG_GETTER,
        BOTH, READ_ONLY_CACHE, DIRECT, DIRECT_WARM, DIRECT_LITERAL, DIRECT_IGNORED };
 typedef struct { unsigned length; wchar_t *items[3]; } Array;
@@ -77,12 +92,26 @@ API Owner **il2cpp_domain_get_assemblies(void *domain, size_t *size)
 API Owner *il2cpp_assembly_get_image(Owner *assembly) { return assembly; }
 API Owner *il2cpp_class_from_name(Owner *image, const char *ns, const char *name)
 {
+    if (!strcmp(name, "Version") && !strcmp(ns, "GameCore"))
+    {
+        if (image == (version_case == V14 ? &other : &target)) return &version;
+        return version_case == SPLIT || version_case == AMBIGUOUS ? &alternate : NULL;
+    }
     if (!strcmp(name, "StartupArgs") && !strcmp(ns, mode == WARM || mode == WARM_APPEND ? "System" : ""))
         return image == &target ? &startup : (mode == DUPLICATE ? &second : NULL);
     return !*ns && !strcmp(name, "CustomNetworkManager") ? image : NULL;
 }
 API Field *il2cpp_class_get_field_from_name(Owner *owner, const char *name)
 {
+    if (owner == &version || owner == &alternate)
+    {
+        if (!strcmp(name, "Major"))
+            return owner == &version ? &major : version_case == AMBIGUOUS ? &duplicate_major : NULL;
+        if (!strcmp(name, "Minor") && owner == &version) return &minor;
+        if (!strcmp(name, "Revision") && version_case != NO_REVISION &&
+            owner == (version_case == SPLIT ? &alternate : &version)) return &revision;
+        return NULL;
+    }
     if (owner == &startup || owner == &second)
     {
         if (!strcmp(name, "_argsCache"))
@@ -99,6 +128,8 @@ API Field *il2cpp_class_get_field_from_name(Owner *owner, const char *name)
 }
 API Owner *il2cpp_field_get_parent(Field *field)
 {
+    if (field == &duplicate_major || (field == &revision && version_case == SPLIT)) return &alternate;
+    if (field == &major || field == &minor || field == &revision) return &version;
     if (field == &startup.field || field == &legacy) return &startup;
     if (field == &second.field) return &second;
     return field == &target.field && !target.inherited ? &target : &other;
@@ -110,14 +141,21 @@ API Owner *il2cpp_type_get_class_or_element_class(int *type) { return *type == 0
 API int *il2cpp_class_get_type(Owner *owner) { return &owner->field.type; }
 API void il2cpp_runtime_class_init(Owner *owner)
 {
+    if (owner == &version) { version_ready = 1; return; }
     if (owner == &startup) { args_initialized = 1; if (mode >= DIRECT) cache = &original; return; }
     trace = trace * 10 + (owner == &target ? 2 : 9);
 }
-API void il2cpp_field_static_get_value(Field *field, Array **value)
+API void il2cpp_field_static_get_value(Field *field, void *value)
 {
+    if (field == &major || field == &minor || field == &revision)
+    {
+        *(unsigned char *)value = (unsigned char)(!version_ready || version_case == ZERO ? 0 :
+            version_case == V14 ? (field == &major ? 14 : field == &minor ? 2 : 9) : field == &major ? 15 : 0);
+        return;
+    }
     if (mode < DIRECT || field != &startup.field || !args_initialized) invalid = 1;
     reads++;
-    *value = cache;
+    *(Array **)value = cache;
 }
 API void il2cpp_field_static_set_value(Field *field, void *value)
 {

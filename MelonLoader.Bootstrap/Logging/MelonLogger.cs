@@ -25,7 +25,7 @@ internal static class MelonLogger
             if (!LoaderConfig.Current.Console.DontSetTitle)
             {
                 // This is temporary, until managed sets it
-                title = (LoaderConfig.Current.Loader.Theme == LoaderConfig.CoreConfig.LoaderTheme.Lemon ? "LemonLoader" : "MelonLoader") + " v" + versionStr;
+                title = LoaderDisplay.NameAndVersion(versionStr);
                 if (LoaderConfig.Current.Loader.DebugMode)
                     title = "[D] " + title;
             }

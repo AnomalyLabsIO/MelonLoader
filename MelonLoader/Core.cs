@@ -274,11 +274,8 @@ namespace MelonLoader
 
         internal static string GetVersionString()
         {
-            var lemon = LoaderConfig.Current.Loader.Theme == LoaderConfig.CoreConfig.LoaderTheme.Lemon;
-            var versionStr = $"{(lemon ? "Lemon" : "Melon")}Loader " +
-                $"v{Properties.BuildInfo.Version} " +
-                $"{(Is_ALPHA_PreRelease ? "ALPHA Pre-Release" : "Open-Beta")}";
-            return versionStr;
+            var channel = Is_ALPHA_PreRelease ? "ALPHA Pre-Release" : "Open-Beta";
+            return $"{LoaderDisplay.NameAndVersion(Properties.BuildInfo.Version)} {channel}";
         }
 
         internal static void WelcomeMessage()
