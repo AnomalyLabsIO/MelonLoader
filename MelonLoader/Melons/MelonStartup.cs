@@ -60,8 +60,7 @@ internal static class MelonStartup
             {
                 if (!entry.Current || entry.Mod is not IPostMelonInitialization participant)
                     continue;
-                try { participant.PostMelonInitialization(); }
-                catch (Exception ex) { entry.Mod.LoggerInstance.Error(ex); }
+                entry.Mod.InvokeInitialization(participant.PostMelonInitialization);
             }
         }
         finally

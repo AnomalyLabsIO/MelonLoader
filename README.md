@@ -35,6 +35,7 @@ Use it to help Develop and Debug MelonLoader, Plugins, and Mods.
 <br></br>
 - [Windows Bootstrap](#windows-bootstrap)
 - [Launch Options](#launch-options)
+- [Game version ranges](#game-version-ranges)
 - [Debugging](https://melonwiki.xyz/#/modders/debugging)
 <br></br>
 - [Native Linux support](https://melonwiki.xyz/#/README?id=linux-instructions)
@@ -204,6 +205,7 @@ enable_cpp2il_native_method_detector = false
 | --melonloader.maxlogs | Max Log Files [ Default: 10 ] [ NoCap: 0 ] |
 | --melonloader.loadmodeplugins | Load Mode for Plugins [ Default: 0 ] |
 | --melonloader.loadmodemods | Load Mode for Mods [ Default: 0 ] |
+| `--melonloader.warnonversionmismatch` | Warn and try to load a mod or plugin when only its game version check fails. If initialization fails, MelonLoader logs the error and disables it for the session. |
 | `--melonloader.nointegrations` | Skip optional integrations on .NET 6. Mods still receive their normal callbacks and any opt-in post initialization. |
 | `--melonloader.disableintegration=Compass.TrailMap.integration` | Disable a specific integration on .NET 6. Repeat the option for additional IDs. |
 | --melonloader.basedir | Uses an existing directory as the root for the loader payload, configuration and mods. The Windows EXE still loads the Bootstrap DLL relative to the EXE. |
@@ -231,6 +233,21 @@ enable_cpp2il_native_method_detector = false
 | --cpp2il.nativemethoddetector | Enables NativeMethodDetector processor |
 
 ---
+
+## Game version ranges
+
+Use `[assembly: MelonGameVersion("^14.2.7")]` to support versions from 14.2.7 up to, but excluding, 15.0.0. Repeat the attribute to accept any of several ranges. Omitting it or supplying an empty version allows every game version.
+
+| Declaration | Versions accepted |
+| --- | --- |
+| `^14.2.7`, `[14.2.7,15.0)` or `>=14.2.7 <15.0.0` | `>=14.2.7 <15.0.0` |
+| `~14.2.7` | `>=14.2.7 <14.3.0` |
+| `14.2.x` | `>=14.2.0 <14.3.0` |
+| `[14.2.7,)` | `>=14.2.7` |
+| `15.0.0` or `[15.0.0]` | Only major 15, minor 0, patch 0 |
+| `15.0.0-publicbeta.2` | Only the identical, case-sensitive string |
+
+Numeric comparisons ignore SemVer build metadata such as `+build.3`. Prereleases and unrecognized definitions use literal matching. The SCP:SL compatibility layer reports the numeric game version without a beta suffix.
 
 ## Standalone Windows build
 

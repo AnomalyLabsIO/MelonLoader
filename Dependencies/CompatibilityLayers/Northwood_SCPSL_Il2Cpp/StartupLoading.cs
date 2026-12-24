@@ -50,27 +50,41 @@ internal static class StartupLoading
             SceneInitialization.Prepare(menu.GetType().Assembly);
             phase = Phase.Armed;
         }
-        catch (Exception ex) { Finish(ex); }
+        catch
+        {
+            Finish();
+            throw;
+        }
     }
 
     // The first Loader streams menu textures and meshes. Its 4 MB upload buffer
     // leaves the scene at 90% for seconds even after activation is allowed.
+    internal static bool CanTuneUploads => QualitySettings.asyncUploadBufferSize == DefaultUploadMB;
+
     internal static void PrepareUploads()
     {
+        // Another operation can change the buffer after the plan checks eligibility.
+        if (!CanTuneUploads)
+            throw new InvalidOperationException("The upload buffer changed during startup.");
         try
         {
-            if (QualitySettings.asyncUploadBufferSize != DefaultUploadMB)
-                return;
-
             QualitySettings.asyncUploadBufferSize = MenuUploadMB;
+            if (QualitySettings.asyncUploadBufferSize != MenuUploadMB)
+                throw new InvalidOperationException("Unity did not accept the menu upload buffer size.");
             MelonEvents.OnSceneWasUnloaded.Subscribe(RestoreUploadBuffer, int.MinValue);
             MelonEvents.OnSceneWasLoaded.Subscribe(RestoreUploadBuffer, int.MinValue);
             MelonDebug.Msg($"SCP:SL menu upload buffer set to {MenuUploadMB} MB.");
         }
-        catch (Exception ex) { MelonDebug.Msg($"Skipping menu upload tuning. {ex.GetBaseException().Message}"); }
+        catch
+        {
+            ResetUploadBuffer();
+            throw;
+        }
     }
 
-    private static void RestoreUploadBuffer(int index, string name)
+    private static void RestoreUploadBuffer(int index, string name) => ResetUploadBuffer();
+
+    private static void ResetUploadBuffer()
     {
         MelonEvents.OnSceneWasUnloaded.Unsubscribe(RestoreUploadBuffer);
         MelonEvents.OnSceneWasLoaded.Unsubscribe(RestoreUploadBuffer);

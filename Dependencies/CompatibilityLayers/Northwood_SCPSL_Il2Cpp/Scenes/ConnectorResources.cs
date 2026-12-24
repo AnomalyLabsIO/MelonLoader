@@ -82,7 +82,7 @@ internal static class ConnectorResources
         };
     }
 
-    // Called by the existing experimental preloader, including early template requests.
+    // Mark preloader calls, including early template requests.
     internal static Action Wrap(Action initialize)
     {
         if (installed == null) return initialize;

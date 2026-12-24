@@ -85,6 +85,8 @@ namespace MelonLoader
         private MelonGameAttribute[] _games = new MelonGameAttribute[0];
         private MelonProcessAttribute[] _processes = new MelonProcessAttribute[0];
         private MelonGameVersionAttribute[] _gameVersions = new MelonGameVersionAttribute[0];
+        private bool _gameVersionOverridden;
+        private bool _disabledAfterMismatch;
 
         public readonly MelonEvent OnRegister = new();
         public readonly MelonEvent OnUnregister = new();
@@ -191,8 +193,8 @@ namespace MelonLoader
         /// </summary>
         public bool Registered { get; private set; }
 
-#if NET6_0_OR_GREATER
         internal int RegistrationVersion { get; private set; }
+#if NET6_0_OR_GREATER
         private bool _initializationPending;
 #endif
 
@@ -293,7 +295,7 @@ namespace MelonLoader
                 result.Add(Incompatibility.Game);
             else
             {
-                if (!(SupportedGameVersions.Length == 0 || SupportedGameVersions.Any(x => x.Version == gameVersion)))
+                if (SupportedGameVersions.Length != 0 && !SupportedGameVersions.Any(x => x.IsCompatible(gameVersion)))
                     result.Add(Incompatibility.GameVersion);
 
                 if (!(SupportedProcesses.Length == 0 || SupportedProcesses.Any(x => x.IsCompatible(processName))))
@@ -346,7 +348,7 @@ namespace MelonLoader
                 MelonLogger.MsgDirect($"- {melon.Info.Name} is only compatible with the following Game Versions:");
 
                 foreach (var g in melon.SupportedGameVersions)
-                    MelonLogger.MsgDirect($"    - {g.Version}");
+                    MelonLogger.MsgDirect($"    - {g.DisplayVersion}");
             }
             if (incompatibilities.Contains(Incompatibility.ProcessName))
             {
@@ -387,7 +389,7 @@ namespace MelonLoader
         /// </summary>
         public bool Register()
         {
-            if (Registered)
+            if (Registered || _disabledAfterMismatch)
                 return false;
 
             if (FindMelon(Info.Name, Info.Author) != null)
@@ -397,7 +399,15 @@ namespace MelonLoader
             }
 
             var comp = FindIncompatiblitiesFromContext();
-            if (comp.Length != 0)
+            _gameVersionOverridden = MelonLaunchOptions.WarnOnVersionMismatch &&
+                comp.Length == 1 && comp[0] == Incompatibility.GameVersion;
+            if (_gameVersionOverridden)
+            {
+                var expected = string.Join(" or ", SupportedGameVersions.Select(x => x.DisplayVersion).ToArray());
+                MelonLogger.Warning($"'{Info.Name} v{Info.Version}' supports game versions {expected}. " +
+                    $"Detected {UnityInformationHandler.GameVersion}. Trying to load anyway (--melonloader.warnonversionmismatch).");
+            }
+            else if (comp.Length != 0)
             {
                 PrintIncompatibilities(comp, this);
                 return false;
@@ -418,6 +428,7 @@ namespace MelonLoader
             {
                 MelonLogger.Error($"Failed to register {MelonTypeName} '{MelonAssembly.Location}': Melon failed to register its callbacks!");
                 MelonLogger.Error(ex.ToString());
+                DisableAfterMismatch();
                 Registered = false;
                 return false;
             }
@@ -430,12 +441,16 @@ namespace MelonLoader
             {
                 MelonLogger.Error($"Failed to register {MelonTypeName} '{MelonAssembly.Location}': Melon failed to initialize!");
                 MelonLogger.Error(ex.ToString());
+                DisableAfterMismatch();
                 Registered = false;
                 return false;
             }
 
-            if (!RegisterInternal())
+            if (!RegisterInternal() || _disabledAfterMismatch)
+            {
+                DisableAfterMismatch();
                 return false;
+            }
 
             _registeredMelons.Add(this);
 
@@ -454,10 +469,14 @@ namespace MelonLoader
 #endif
                 ScheduleInitialization();
 
-            if (MelonEvents.OnApplicationLateStart.Disposed)
-                OnLateInitializeMelon();
-            else
+            if (_disabledAfterMismatch)
+                return false;
+            if (!MelonEvents.OnApplicationLateStart.Disposed)
                 MelonEvents.OnApplicationLateStart.Subscribe(OnLateInitializeMelon, Priority, true);
+            else if (_gameVersionOverridden)
+                return InvokeInitialization(OnLateInitializeMelon);
+            else
+                OnLateInitializeMelon();
 
             return true;
         }
@@ -495,7 +514,52 @@ namespace MelonLoader
                 {
                     LoggerInstance.Error($"Failed to HarmonyInit PatchAll: {type.FullName}");
                     LoggerInstance.Error(ex);
+                    if (_gameVersionOverridden)
+                    {
+                        DisableAfterMismatch();
+                        return;
+                    }
                 }
+            }
+        }
+
+        private void DisableAfterMismatch()
+        {
+            if (!_gameVersionOverridden || _disabledAfterMismatch)
+                return;
+
+            // Unregister while still registered, so subscriptions and patches are removed.
+            _disabledAfterMismatch = true;
+            Unregister("Initialization failed after overriding the game version check.");
+        }
+
+        // Keep the original subscription target so assembly cleanup can unsubscribe it.
+        internal static void InvokeStartupCallback(LemonAction callback)
+        {
+            if (callback.Target is MelonBase melon && melon._gameVersionOverridden)
+                melon.InvokeInitialization(callback);
+            else
+                callback();
+        }
+
+        internal bool InvokeInitialization(LemonAction callback)
+        {
+            // The current event may still hold a snapshot of a disabled Melon's callbacks.
+            if (_disabledAfterMismatch)
+                return false;
+
+            int registration = RegistrationVersion;
+            try
+            {
+                callback();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LoggerInstance.Error(ex);
+                if (registration == RegistrationVersion)
+                    DisableAfterMismatch();
+                return false;
             }
         }
 
@@ -508,18 +572,12 @@ namespace MelonLoader
             _initializationPending = false;
             var registration = RegistrationVersion;
 #endif
-            try
-            {
-                OnInitializeMelon();
+            if (!InvokeInitialization(OnInitializeMelon))
+                return;
 #if NET6_0_OR_GREATER
-                if (this is MelonMod mod && Registered && registration == RegistrationVersion)
-                    MelonStartup.Initialized(mod);
+            if (this is MelonMod mod && Registered && registration == RegistrationVersion)
+                MelonStartup.Initialized(mod);
 #endif
-            }
-            catch (Exception ex)
-            {
-                LoggerInstance.Error(ex);
-            }
         }
 
         protected private virtual bool RegisterInternal()
@@ -598,9 +656,9 @@ namespace MelonLoader
             if (!Registered)
                 return;
 
+            RegistrationVersion++;
 #if NET6_0_OR_GREATER
             _initializationPending = false;
-            RegistrationVersion++;
             if (this is MelonMod mod)
                 IntegrationLoader.Disconnect(mod);
 #endif

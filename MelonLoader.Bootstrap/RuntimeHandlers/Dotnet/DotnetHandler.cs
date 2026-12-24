@@ -24,7 +24,7 @@ internal static class DotnetHandler
 
         if (!File.Exists(nativeHostPath))
         {
-            Core.Logger.Error($"NativeHost not found at: '{runtimeConfigPath}'");
+            Core.Logger.Error($"NativeHost not found at: '{nativeHostPath}'");
             return;
         }
         
@@ -122,10 +122,17 @@ internal static class DotnetHandler
         }
 
         MelonDebug.Log("Loading NativeHost assembly");
-        var initialize = _module!.LoadAssemblyAndGetFunctionUco<InitializeFn>(context, nativeHostPath, "MelonLoader.NativeHost.NativeEntryPoint, MelonLoader.NativeHost", "NativeEntry");
+        // A custom basedir may supply a different host AND managed core. Never
+        // enter legacy initialization while armed, even to try another runtime.
+        bool offline = Il2Cpp.Il2CppHandler.OfflineArmed;
+        var entry = offline ? "NativeEntryOffline" : "NativeEntry";
+        var initialize = _module!.LoadAssemblyAndGetFunctionUco<InitializeFn>(context, nativeHostPath,
+            "MelonLoader.NativeHost.NativeEntryPoint, MelonLoader.NativeHost", entry);
         if (initialize == null)
         {
-            Core.Logger.Error($"Failed to load assembly from: '{nativeHostPath}'");
+            Core.Logger.Error($"Failed to load {entry} from '{nativeHostPath}'.");
+            if (offline)
+                Environment.Exit(78);
             return false;
         }
 
@@ -136,7 +143,12 @@ internal static class DotnetHandler
 
         if (startFuncPtr == 0 || startFuncPtr == Exports.LibraryHandle)
         {
-            Core.Logger.Error($"Managed did not return the initial function pointer");
+            if (offline)
+            {
+                Core.Logger.Error($"The managed loader at '{Path.GetDirectoryName(nativeHostPath)}' could not enforce offline startup.");
+                Environment.Exit(78);
+            }
+            Core.Logger.Error("Managed did not return the initial function pointer");
             return false;
         }
 

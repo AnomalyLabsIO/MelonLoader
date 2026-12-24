@@ -5,28 +5,28 @@ namespace MelonLoader
         /// <summary>
         /// Called after all MelonPlugins are initialized.
         /// </summary>
-        public readonly static MelonEvent OnPreInitialization = new(true);
+        public readonly static MelonEvent OnPreInitialization = new(true, MelonBase.InvokeStartupCallback);
 
         /// <summary>
         /// Called after Game Initialization, before OnApplicationStart and before Assembly Generation on Il2Cpp games.
         /// </summary>
-        public readonly static MelonEvent OnApplicationEarlyStart = new(true);
+        public readonly static MelonEvent OnApplicationEarlyStart = new(true, MelonBase.InvokeStartupCallback);
 
         /// <summary>
         /// Called after all MelonMods are initialized and before the right Support Module is loaded.
         /// </summary>
-        public readonly static MelonEvent OnPreSupportModule = new(true);
+        public readonly static MelonEvent OnPreSupportModule = new(true, MelonBase.InvokeStartupCallback);
 
         /// <summary>
         /// Called after all MelonLoader components are fully initialized (including all MelonMods).
         /// <para>Don't use this event to initialize your Melons anymore! Instead, override <see cref="MelonBase.OnInitializeMelon"/>.</para>
         /// </summary>
-        public readonly static MelonEvent OnApplicationStart = new(true);
+        public readonly static MelonEvent OnApplicationStart = new(true, MelonBase.InvokeStartupCallback);
 
         /// <summary>
         /// Called when the first 'Start' Unity Messages are invoked.
         /// </summary>
-        public readonly static MelonEvent OnApplicationLateStart = new(true);
+        public readonly static MelonEvent OnApplicationLateStart = new(true, MelonBase.InvokeStartupCallback);
 
         /// <summary>
         /// Called before the Application is closed. It is not possible to prevent the game from closing at this point.
@@ -91,7 +91,7 @@ namespace MelonLoader
         /// <summary>
         /// Called before MelonMods are loaded from the Mods folder.
         /// </summary>
-        public readonly static MelonEvent OnPreModsLoaded = new(true);
+        public readonly static MelonEvent OnPreModsLoaded = new(true, MelonBase.InvokeStartupCallback);
 
         internal readonly static MelonEvent MelonHarmonyEarlyInit = new(true);
         internal readonly static MelonEvent MelonHarmonyInit = new(true);

@@ -13,7 +13,7 @@ internal sealed partial class ScpslModule
     private struct Scan { internal ulong Progress, Total; internal uint Completed; }
 
     private delegate void StartupCallback(nint method);
-    private static int launcherCalls, serverCalls, authCalls;
+    private static int launcherCalls;
 
     // The offline launcher has a single startup step. Keep the completion
     // record alive for later scenes that read the game-owned pointer slots.
@@ -38,8 +38,9 @@ internal sealed partial class ScpslModule
 
         void Apply()
         {
-            Attach(new NativeHook<StartupCallback>(server, (nint)(delegate* unmanaged<nint, void>)&OfflineServer));
-            Attach(new NativeHook<StartupCallback>(auth, (nint)(delegate* unmanaged<nint, void>)&OfflineAuth));
+            var skip = (nint)(delegate* unmanaged<nint, void>)&SkipOnlineStartup;
+            Attach(new NativeHook<StartupCallback>(server, skip));
+            Attach(new NativeHook<StartupCallback>(auth, skip));
             var initializer = new NativeHook<StartupCallback>(init, (nint)(delegate* unmanaged<nint, void>)&OfflineLauncher);
             Attach(initializer);
             try { il2cpp_runtime_class_init(launcher); }
@@ -51,8 +52,6 @@ internal sealed partial class ScpslModule
             *scan = new Scan { Progress = 1, Total = 1, Completed = 1 };
             *progress = (nint)scan;
             *finished = (nint)(&scan->Completed);
-            MelonEvents.OnApplicationQuit.Subscribe(() =>
-                MelonLogger.Msg($"Offline startup calls: launcher={launcherCalls}, central={serverCalls}, auth={authCalls}."));
         }
 
         nint* Slot(string name, string expected, nuint expectedOffset)
@@ -77,6 +76,5 @@ internal sealed partial class ScpslModule
     }
 
     [UnmanagedCallersOnly] private static void OfflineLauncher(nint method) => launcherCalls++;
-    [UnmanagedCallersOnly] private static void OfflineServer(nint method) => System.Threading.Interlocked.Increment(ref serverCalls);
-    [UnmanagedCallersOnly] private static void OfflineAuth(nint method) => System.Threading.Interlocked.Increment(ref authCalls);
+    [UnmanagedCallersOnly] private static void SkipOnlineStartup(nint method) { }
 }

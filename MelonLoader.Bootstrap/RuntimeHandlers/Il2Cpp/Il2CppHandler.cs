@@ -17,11 +17,14 @@ internal static class Il2CppHandler
     // A standalone player can require offline setup before Unity resumes.
     // -1 = ordinary launch, 0 = armed, 1 = layer ready, 2 = plugin gate, 3 = core ready.
     private static int startupStage = -1;
+    internal static bool OfflineArmed => System.Threading.Volatile.Read(ref startupStage) >= 0;
 
     [UnmanagedCallersOnly(EntryPoint = "MelonLoader_OfflineAdvance")]
     private static int Advance(int next) =>
         next is >= 0 and <= 3 && System.Threading.Interlocked.CompareExchange(
             ref startupStage, next, next - 1) == next - 1 ? 1 : 0;
+#else
+    internal static bool OfflineArmed => false;
 #endif
 
     private static readonly Il2CppLib.InitFn Il2CPPInitDetourFn = InitDetour;
@@ -39,7 +42,7 @@ internal static class Il2CppHandler
         {
             Core.Logger.Error("Could not load il2cpp");
 #if WINDOWS
-            if (startupStage >= 0)
+            if (OfflineArmed)
                 Environment.Exit(78);
 #endif
             return;

@@ -62,7 +62,7 @@ internal sealed partial class ScpslModule : MelonModule
         il2cpp_field_static_get_value(revision, out byte z);
         if ((x | y | z) == 0) return false;
 
-        // VersionString can include a beta suffix. MelonGameVersion compares exact strings.
+        // Publish a numeric version for MelonGameVersion ranges. VersionString can include a beta suffix.
         string version = FormattableString.Invariant($"{x}.{y}.{z}");
         if (UnityInformationHandler.GameVersion != version)
             typeof(UnityInformationHandler).GetProperty(nameof(UnityInformationHandler.GameVersion))

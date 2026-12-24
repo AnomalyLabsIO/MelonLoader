@@ -167,12 +167,13 @@ namespace MelonLoader
     #region Param Children
     public class MelonEvent : MelonEventBase<LemonAction>
     {
-        public MelonEvent(bool oneTimeUse = false) : base(oneTimeUse) { }
+        private readonly Action<LemonAction> _invoke;
 
-        public void Invoke()
-        {
-            Invoke(x => x());
-        }
+        public MelonEvent(bool oneTimeUse = false) : this(oneTimeUse, callback => callback()) { }
+
+        internal MelonEvent(bool oneTimeUse, Action<LemonAction> invoke) : base(oneTimeUse) => _invoke = invoke;
+
+        public void Invoke() => Invoke(_invoke);
     }
     public class MelonEvent<T1> : MelonEventBase<LemonAction<T1>>
     {

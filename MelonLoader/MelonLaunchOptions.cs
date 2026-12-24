@@ -8,6 +8,7 @@ namespace MelonLoader
         private static Dictionary<string, Action> WithoutArg = new Dictionary<string, Action>();
         private static Dictionary<string, Action<string>> WithArg = new Dictionary<string, Action<string>>();
         private static string[] _cmd;
+        internal static bool WarnOnVersionMismatch { get; private set; }
 #if NET6_0_OR_GREATER
         internal static bool DisableIntegrations { get; private set; }
         internal static readonly HashSet<string> DisabledIntegrations = new(StringComparer.OrdinalIgnoreCase);
@@ -37,6 +38,7 @@ namespace MelonLoader
 
         internal static void Load()
         {
+            WithoutArg["melonloader.warnonversionmismatch"] = () => WarnOnVersionMismatch = true;
 #if NET6_0_OR_GREATER
             WithoutArg["melonloader.nointegrations"] = () => DisableIntegrations = true;
             WithArg["melonloader.disableintegration"] = id => DisabledIntegrations.Add(id);

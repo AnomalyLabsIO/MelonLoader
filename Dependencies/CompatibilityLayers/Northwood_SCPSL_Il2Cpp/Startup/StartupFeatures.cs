@@ -58,16 +58,17 @@ internal sealed partial class ScpslModule
                 scene.Resolve("Il2CppNetworkSceneManagement.FacilityLoadingOperationBase"), FacilityLoading.Install),
                 when: scene => scene.PreloadEnabled && scene.PreloadWind),
 
-            Optional("Preloader uploads", PreLoader, _ => StartupLoading.PrepareUploads, when: CanPreload),
+            Optional("Preloader uploads", PreLoader, _ => StartupLoading.PrepareUploads, when: CanTuneUploads),
             Optional("Resource preload", PreLoader, scene => scene.PrepareResources(
                 "Il2Cpp.LauncherAssetScanProgressBar",
                 Connectors,
                 "Il2CppFastResources.FastResourcesDatabase"), when: CanPreload),
-            Optional("Menu uploads", Loader, _ => StartupLoading.PrepareUploads, when: CanPreload)
+            Optional("Menu uploads", Loader, _ => StartupLoading.PrepareUploads, when: CanTuneUploads)
         );
     }
 
     private static bool CanPreload(StartupScenes scene) => scene.PreloadEnabled && scene.HasPreloaderMenu;
+    private static bool CanTuneUploads(StartupScenes scene) => CanPreload(scene) && StartupLoading.CanTuneUploads;
 
     private static (nint Major, nint Minor, nint Revision) VersionFields() =>
         ResolveVersion(Class("GameCore.Version"), "Major", "Minor", "Revision");

@@ -15,20 +15,22 @@ internal sealed class Il2CppInteropSignatureFix
 
     internal static void Install()
     {
+        var type = typeof(ClassInjector).Assembly.GetType("Il2CppInterop.Runtime.MemoryUtils");
+        var method = type?.GetMethod("FindSignatureInBlock", BindingFlags.Public | BindingFlags.Static,
+            null, [typeof(IntPtr), typeof(long), typeof(string), typeof(string), typeof(long)], null);
+        if (method?.ReturnType != typeof(IntPtr))
+            throw new MissingMethodException(type?.FullName, "FindSignatureInBlock");
+        var patches = new HarmonyLib.Harmony("MelonLoader.SCPSL.SignatureSearch");
         try
         {
-            var type = typeof(ClassInjector).Assembly.GetType("Il2CppInterop.Runtime.MemoryUtils");
-            var method = type?.GetMethod("FindSignatureInBlock", BindingFlags.Public | BindingFlags.Static,
-                null, [typeof(IntPtr), typeof(long), typeof(string), typeof(string), typeof(long)], null);
-            if (method?.ReturnType != typeof(IntPtr))
-                throw new MissingMethodException(type?.FullName, "FindSignatureInBlock");
-            var patches = new HarmonyLib.Harmony("MelonLoader.SCPSL.SignatureSearch");
             patches.Patch(method, new HarmonyMethod(typeof(Il2CppInteropSignatureFix), nameof(Find)));
             MelonEvents.OnApplicationDefiniteQuit.Subscribe(patches.UnpatchSelf);
         }
-        catch (Exception ex)
+        catch
         {
-            MelonLogger.Warning($"Using the original interop signature search: {ex.Message}");
+            MelonEvents.OnApplicationDefiniteQuit.Unsubscribe(patches.UnpatchSelf);
+            patches.UnpatchSelf();
+            throw;
         }
     }
 

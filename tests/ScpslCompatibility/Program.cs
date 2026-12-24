@@ -82,7 +82,7 @@ CheckVersion(VersionCase.V15, "15.0.0", "15.0.0");
 CheckVersion(VersionCase.V15, "UNKNOWN", ready: false);
 foreach (var invalid in Enum.GetValues<VersionCase>().Skip(2))
     CheckVersion(invalid, "14.2.9");
-if (StartupScenes.Subscribed || Il2CppInteropSignatureFix.Installations != 0)
+if (StartupScenes.Subscribed || MelonEvents.OnApplicationDefiniteQuit.Handler != null)
     throw new Exception("Proxy loader unexpectedly registered standalone callbacks");
 Console.WriteLine("PASS proxy loader shares version detection and offline HTTP only");
 
@@ -96,6 +96,8 @@ CheckChild("ignored", "--skip-patch", "Could not apply Offline mode");
 CheckChild("duplicate", "--skip-patch", "Unexpected offline initialization stage");
 CheckChild("proxy", "--skip-patch", "requires the standalone offline player");
 NativeLibrary.Load(bootstrap);
+HostTests.Check();
+LoadingTests.Check();
 
 void Check(string name, bool success = false, FieldAttributes flags = writable,
     int type = 2, int inherited = 0, int duplicate = 0, int ready = 1, ArgsCase argsCase = ArgsCase.Lazy,
@@ -108,7 +110,7 @@ void Check(string name, bool success = false, FieldAttributes flags = writable,
     results.Clear();
     ConfigureVersion(gameVersion == "14.2.9" ? VersionCase.V14 : VersionCase.V15);
     module.OnInitialize();
-    if (!StartupScenes.Subscribed || Il2CppInteropSignatureFix.Installations == 0 ||
+    if (!StartupScenes.Subscribed || MelonEvents.OnApplicationDefiniteQuit.Handler == null ||
         FallbackCalls() != 0 || ScpslModule.Applied)
         throw new Exception($"Invalid standalone registration for {name}");
     bool offline = ready != 0 && argsCase is ArgsCase.Lazy or ArgsCase.Warm or ArgsCase.Empty or ArgsCase.WarmAppend
@@ -169,7 +171,11 @@ namespace MelonLoader
         internal static void Warning(string message) { }
         internal static void Error(string message) => Console.Error.WriteLine(message);
     }
-    internal static class MelonDebug { internal static void Msg(string message) { } }
+    internal static class MelonDebug
+    {
+        internal static readonly List<string> Messages = new();
+        internal static void Msg(string message) => Messages.Add(message);
+    }
 }
 
 namespace MelonLoader.CompatibilityLayers
@@ -186,26 +192,21 @@ namespace MelonLoader.CompatibilityLayers
         private static Action PrepareOfflineStartup(nint launcher, nint server, nint auth) => () => Applied = true;
     }
 
-    internal static class Il2CppInteropSignatureFix
-    {
-        internal static int Installations;
-        internal static void Install() => Installations++;
-    }
-
     // No generated wrappers are loaded by this native fixture.
     internal sealed class StartupScenes
     {
         internal static bool Subscribed;
         internal static void Subscribe(StartupPlan plan, string simpleMenu) => Subscribed = true;
-        internal bool PreloadEnabled => false;
+        internal bool PreloadEnabled => true;
         internal bool PreloadWind => false;
-        internal bool HasPreloaderMenu => false;
-        internal Action PrepareResources(string a, string b, string c) => throw new NotSupportedException();
+        internal bool HasPreloaderMenu => true;
+        internal Action PrepareResources(string a, string b, string c) => LoadingTests.Begin;
         internal Type Resolve(string type) => throw new NotSupportedException();
     }
     internal static class ConnectorResources
     {
         internal static void Start(string key) { }
+        internal static Action Wrap(Action load) => load;
         internal static Action Prepare(Type settings) => throw new NotSupportedException();
     }
     internal static class StartupTranslations
@@ -214,7 +215,6 @@ namespace MelonLoader.CompatibilityLayers
         internal static void PrepareItems(Type reader, Type items) => throw new NotSupportedException();
     }
     internal static class FacilityLoading { internal static void Install(Type operation) => throw new NotSupportedException(); }
-    internal static class StartupLoading { internal static void PrepareUploads() => throw new NotSupportedException(); }
 }
 
 namespace Il2CppInterop.Runtime.Runtime { internal enum Il2CppTypeEnum { } }

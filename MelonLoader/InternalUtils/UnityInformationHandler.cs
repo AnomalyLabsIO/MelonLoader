@@ -101,19 +101,6 @@ namespace MelonLoader.InternalUtils
                 if (instance == null)
                     return;
 
-#if SCPSL_RUNTIME_EXPERIMENT
-                // Unity writes company/product to app.info. The layer publishes the
-                // actual game version before plugins. Avoid guessing a PlayerSettings
-                // layout from a potentially older class database.
-                ReadGameInfoFallback();
-                if (!string.IsNullOrEmpty(GameDeveloper) && !string.IsNullOrEmpty(GameName))
-                {
-                    if (EngineVersion == UnityVersion.MinVersion)
-                        EngineVersion = TryParse(instance.file.Metadata.UnityVersion);
-                    instance.file.Close();
-                    return;
-                }
-#endif
                 assetsManager.LoadIncludedClassPackage();
                 if (!instance.file.Metadata.TypeTreeEnabled)
                     assetsManager.LoadClassDatabaseFromPackage(instance.file.Metadata.UnityVersion);

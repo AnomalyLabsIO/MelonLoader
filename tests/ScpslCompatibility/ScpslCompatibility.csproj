@@ -2,16 +2,22 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
     <PlatformTarget>x64</PlatformTarget>
     <CheckEolTargetFramework>false</CheckEolTargetFramework>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>annotations</Nullable>
+    <DefineConstants>$(DefineConstants);WINDOWS;X64</DefineConstants>
     <ImplicitUsings>enable</ImplicitUsings>
     <RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../MelonLoader.NativeHost/NativeEntryPoint.cs" Link="NativeEntryPoint.cs" />
     <Compile Include="../../Dependencies/CompatibilityLayers/Northwood_SCPSL_Il2Cpp/Module.cs" Link="Module.cs" />
     <Compile Include="../../Dependencies/CompatibilityLayers/Northwood_SCPSL_Il2Cpp/GameBindings.cs" Link="GameBindings.cs" />
+    <Compile Include="../../Dependencies/CompatibilityLayers/Northwood_SCPSL_Il2Cpp/StartupLoading.cs" Link="StartupLoading.cs" />
+    <Compile Include="../../Dependencies/CompatibilityLayers/Northwood_SCPSL_Il2Cpp/Il2CppInteropSignatureFix.cs" Link="Il2CppInteropSignatureFix.cs" />
     <Compile Include="../../Dependencies/CompatibilityLayers/Northwood_SCPSL_Il2Cpp/Startup/*.cs" Link="Startup/%(Filename)%(Extension)" />
   </ItemGroup>
   <Target Name="BuildFakeGameAssembly" AfterTargets="Build" Inputs="fixture.c" Outputs="$(TargetDir)GameAssembly.dll">
